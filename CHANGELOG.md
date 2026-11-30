@@ -2,6 +2,22 @@
 
 ## 0.1.0 — first public release
 
+WinDock is a Mac-style dock for Windows 11. It replaces the Windows taskbar with a translucent dock at the bottom of
+the screen, and quitting it brings the taskbar back exactly as it was. It is free, open source (MIT), needs no admin
+rights and sends no telemetry.
+
+**Requirements**
+- Windows 11 (tested on Windows 11; Windows 10 is not tested).
+- .NET Framework 4.x, which is already part of Windows. Nothing else to install.
+- Works on the main display.
+
+**Known limits in 0.1.0**
+- Windows may warn about the download (SmartScreen), because the app is not code-signed. Choose *More info → Run anyway*,
+  or check the file against `SHA256SUMS.txt`.
+- Smart App Control blocks unsigned apps, including WinDock.
+- The menu bar, Launcher, search, window overview, window buttons and file browser are planned, not built yet. See the
+  [roadmap](docs/ROADMAP.md).
+
 **Dock**
 - Magnification, name labels, running dots; click to open (bounce) and to minimise / restore with a genie effect.
 - Live window previews, including apps with several windows.
