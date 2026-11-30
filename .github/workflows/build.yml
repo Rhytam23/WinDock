@@ -14,10 +14,22 @@ permissions:
   contents: write
 
 jobs:
+  # Checks the documents and the website for broken links, headings, files and version numbers.
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check links, headings, website files and version
+        run: python3 tools/check_repo.py
+
   build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Unit tests (settings parser)
+        shell: cmd
+        run: scripts\test.bat
 
       - name: Build release files
         shell: cmd
