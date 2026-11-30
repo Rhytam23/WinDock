@@ -58,8 +58,18 @@ scripts\Install.bat
 | `docs/` | Supporting documents: deployment, environment, roadmap, API and decision records, plus images. |
 | `.github/` | Workflows (build, CodeQL, Pages), Dependabot settings, and issue and pull-request templates. |
 
+## Tests
+
+- `scripts\test.bat` runs the unit tests in `tests\ConfigTests.cs`. They check the settings parser, including the
+  example in [SPEC.md, section 13](SPEC.md#13-configuration-file). No packages are needed.
+- `python tools\check_repo.py` checks every link and heading in the Markdown files, the local files the website uses,
+  and that the version in `src\Program.cs` has a heading in `CHANGELOG.md`. Python 3 is needed.
+
+The GitHub Actions `build` and `docs` workflows run both checks on every pull request.
+
 ## Before you open a pull request
 
 1. `scripts\build.bat` finishes without errors.
-2. The checks in [TESTING.md](TESTING.md) that cover your change pass.
-3. If behaviour changes, `SPEC.md` is updated in the same pull request.
+2. `scripts\test.bat` and `python tools\check_repo.py` pass.
+3. The checks in [TESTING.md](TESTING.md) that cover your change pass.
+4. If behaviour changes, `SPEC.md` is updated in the same pull request.
