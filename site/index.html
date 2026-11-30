@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WinDock: a Mac-style dock for Windows 11</title>
+  <meta name="description" content="WinDock replaces the Windows 11 taskbar with a Mac-style dock: magnification, genie minimise, window previews and folder stacks. Free, open source, no admin rights.">
+  <meta property="og:title" content="WinDock: a Mac-style dock for Windows 11">
+  <meta property="og:description" content="Free and open source. Magnification, genie minimise, window previews, folder stacks. No admin rights, no telemetry.">
+  <meta property="og:image" content="https://rhytam23.github.io/WinDock/media/wide-poster.webp">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0d1c">
+  <link rel="icon" href="media/favicon.png">
+  <link rel="apple-touch-icon" href="media/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css?v=dev">
+  <script>document.documentElement.classList.add("js");</script>
+  <script src="dock.js?v=dev" defer></script>
+  <script src="stage.js?v=dev" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="wallpaper" aria-hidden="true"><i></i><i></i><i></i></div>
+
+  <header class="top" id="top">
+    <a class="brand" href="#top"><img src="media/favicon.png" alt="" width="26" height="26"> WinDock</a>
+    <a class="top-link" href="https://github.com/Rhytam23/WinDock">Source on GitHub</a>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <h1 id="hero-title"><span class="line">Give Windows&nbsp;11</span> <span class="line">a&nbsp;dock.</span></h1>
+      <p class="lead rise" style="--d: 0.3s">WinDock swaps the taskbar for a Mac-style dock that magnifies as you glide, bounces when apps
+        open and stacks your folders. Quit it and your taskbar comes straight back.</p>
+      <div class="rise" style="--d: 0.45s">
+        <a class="button" href="https://github.com/Rhytam23/WinDock/releases/latest/download/WinDock-Setup.exe">Download for Windows</a>
+        <ul class="facts">
+          <li><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M20 12v8H4v-8M2 7h20v5H2zM12 20V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Free and open source</li>
+          <li><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>No admin rights</li>
+          <li><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M21 3c-6 0-12 3-14 10l-3 8M7 13h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>250&nbsp;KB, 13&nbsp;MB of memory</li>
+          <li><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Quit it and the taskbar returns</li>
+        </ul>
+      </div>
+      <div class="screen rise" id="screen" style="--d: 0.65s" role="img" aria-label="Animation: a cursor glides along WinDock's dock on a Windows 11 desktop. Icons magnify, Music bounces and opens a window, the window genies back into its icon, the Downloads folder fans open and two browser window previews appear.">
+        <div class="stage" aria-hidden="true">
+          <img class="st-wall" src="media/stage/wallpaper.webp?v=dev" alt="" width="1600" height="900">
+          <canvas width="1600" height="900"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <section class="section w-watch" id="watch" aria-labelledby="watch-title">
+      <div class="pane">
+        <div class="watch-head">
+          <h2 id="watch-title">See all of it in half a minute</h2>
+          <p>Magnification, the genie, window previews, folder stacks, dragging an icon away, auto-hide and Settings, on a
+            loop. <span class="fine" id="watch-note">An illustration drawn from code, not a screen recording.</span></p>
+        </div>
+        <div class="player">
+          <video class="film" muted loop playsinline preload="none" poster="media/wide-poster.webp?v=dev" width="1920" height="1080" aria-label="WinDock's features shown one after another on a Windows 11 desktop" aria-describedby="watch-note">
+            <source src="media/windock-wide.mp4?v=dev" type="video/mp4">
+          </video>
+        </div>
+      </div>
+    </section>
+
+    <section class="section w-features" id="features" aria-labelledby="features-title">
+      <div class="pane">
+        <h2 id="features-title">Everything you'd reach for on a Mac</h2>
+        <div class="grid">
+          <figure class="feat">
+            <video class="clip" muted loop playsinline preload="none" poster="media/genie.webp?v=dev" width="960" height="720" aria-label="A music player window pouring into its dock icon"><source src="media/clip-genie.mp4?v=dev" type="video/mp4"></video>
+            <figcaption><h3>Genie minimise</h3>Click a running app and its window pours into its icon. Click again to bring it back.</figcaption>
+          </figure>
+          <figure class="feat">
+            <video class="clip" muted loop playsinline preload="none" poster="media/previews.webp?v=dev" width="960" height="720" aria-label="Live previews of two browser windows above the browser icon"><source src="media/clip-previews.mp4?v=dev" type="video/mp4"></video>
+            <figcaption><h3>Window previews</h3>Rest on an app to see its windows live, then pick the one you want.</figcaption>
+          </figure>
+          <figure class="feat">
+            <video class="clip" muted loop playsinline preload="none" poster="media/stacks.webp?v=dev" width="960" height="720" aria-label="The Downloads folder opening as a fan, a grid and a list"><source src="media/clip-stacks.mp4?v=dev" type="video/mp4"></video>
+            <figcaption><h3>Folder stacks</h3>Open a pinned folder as a fan, a grid or a list, and open any file in one click.</figcaption>
+          </figure>
+          <figure class="feat">
+            <video class="clip" muted loop playsinline preload="none" poster="media/settings.webp?v=dev" width="960" height="720" aria-label="Dragging the size slider in WinDock Settings and switching to dark mode"><source src="media/clip-settings.mp4?v=dev" type="video/mp4"></video>
+            <figcaption><h3>Live settings</h3>Drag the size slider and the dock grows as you drag. Dark mode follows at once.</figcaption>
+          </figure>
+        </div>
+        <ul class="more">
+          <li>Drag icons to reorder, or off the dock to remove them</li>
+          <li>Trash that shows when it's full</li>
+          <li>Pinned websites with their own icons</li>
+          <li>Auto-hide at the bottom edge</li>
+          <li>Maximised windows stop above the dock</li>
+          <li>About 0.05% CPU when idle, 13&nbsp;MB of memory</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section w-install" id="install" aria-labelledby="install-title">
+      <div class="pane">
+        <div class="install-head">
+          <h2 id="install-title">Install in a minute</h2>
+          <p>Three steps, no admin rights, nothing to configure.</p>
+        </div>
+        <ol class="howto">
+          <li class="step">
+            <div class="art art-download" aria-hidden="true">
+              <div class="file">
+                <img src="media/favicon.png" alt="" width="40" height="40">
+                <div class="file-text"><b>WinDock-Setup.exe</b><span>250 KB</span><i class="bar"><i></i></i></div>
+                <span class="tick"></span>
+              </div>
+            </div>
+            <h3><span class="num">1</span>Download</h3>
+            <p>Get the installer and open it from your Downloads.</p>
+            <a class="button small" href="https://github.com/Rhytam23/WinDock/releases/latest/download/WinDock-Setup.exe">Download WinDock-Setup.exe</a>
+          </li>
+          <li class="step">
+            <div class="art art-smart" aria-hidden="true">
+              <div class="warn">
+                <b>Windows protected your PC</b>
+                <i class="ln"></i><i class="ln short"></i>
+                <span class="warn-more">More info</span>
+                <div class="warn-btns"><span class="run">Run anyway</span><span>Don't run</span></div>
+              </div>
+            </div>
+            <h3><span class="num">2</span>Get past the warning</h3>
+            <p>If Windows says <q>Windows protected your PC</q>, choose <b>More info</b>, then <b>Run anyway</b>.
+              WinDock isn't code-signed yet, so SmartScreen doesn't recognise it.</p>
+          </li>
+          <li class="step">
+            <div class="art art-setup" aria-hidden="true">
+              <div class="mini-win">
+                <div class="mini-title"><img src="media/favicon.png" alt="" width="22" height="22"><b>WinDock 0.1.0</b></div>
+                <span class="check">Start when I sign in</span>
+                <span class="mini-install">Install</span>
+              </div>
+              <div class="mini-dock"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            </div>
+            <h3><span class="num">3</span>Install</h3>
+            <p>Choose <b>Install</b>. The dock appears at the bottom of your screen and the taskbar steps aside.</p>
+          </li>
+        </ol>
+        <div class="notes">
+          <p class="note"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Changed your mind? Uninstall it from <b>Settings &rsaquo; Apps &rsaquo; Installed apps</b> and your taskbar comes back.</span></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section w-privacy" id="privacy" aria-labelledby="privacy-title">
+      <div class="pane">
+        <h2 id="privacy-title">Nobody is watching</h2>
+        <p class="sub">WinDock runs entirely on your PC and changes nothing outside your own Windows account.</p>
+        <ul class="pillars">
+          <li><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c5.5 0 9.5 5 10 7-.2.8-1 2.2-2.3 3.6M6.6 6.6C4.3 8 2.6 10.3 2 12c.5 2 4.5 7 10 7 1.9 0 3.6-.6 5-1.4M9.9 9.9a3 3 0 0 0 4.2 4.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>No telemetry</h3><p>Nothing about you or your PC is collected or sent.</p></li>
+          <li><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM17 8l5 5M22 8l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>No account</h3><p>Install and go. There is nothing to sign up for.</p></li>
+          <li><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM4.9 4.9l14.2 14.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>No ads</h3><p>Free, with nothing to upgrade and nothing to sell.</p></li>
+          <li><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>Open source</h3><p>The code is MIT-licensed. <a href="https://github.com/Rhytam23/WinDock">Read it on GitHub</a>.</p></li>
+        </ul>
+        <p class="aside">The only time it goes online is to fetch a website's icon when you pin that website to the dock.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-top">
+      <a class="foot-brand" href="#top"><img src="media/apple-touch-icon.png" alt="" width="44" height="44">
+        <span><b>WinDock</b><small>A Mac-style dock for Windows&nbsp;11</small></span></a>
+      <a class="button small" href="https://github.com/Rhytam23/WinDock/releases/latest/download/WinDock-Setup.exe">Download for Windows</a>
+    </div>
+    <nav class="foot-links" aria-label="Project links">
+      <a href="https://github.com/Rhytam23/WinDock">Source code</a>
+      <a href="https://github.com/Rhytam23/WinDock/releases">Releases</a>
+      <a href="https://github.com/Rhytam23/WinDock/blob/main/CHANGELOG.md">What's new</a>
+      <a href="https://github.com/Rhytam23/WinDock/issues">Report a bug</a>
+      <a href="https://github.com/Rhytam23/WinDock/blob/main/LICENSE">MIT licence</a>
+    </nav>
+  </footer>
+
+  <!-- opening moment: a Windows-style taskbar slides away and the dock rises in its place -->
+  <div class="taskbar" aria-hidden="true">
+    <span class="tb-search">Search</span>
+    <img src="media/icons/files.png" alt=""><img src="media/icons/browser.png" alt=""><img src="media/icons/mail.png" alt=""><img src="media/icons/music.png" alt=""><img src="media/icons/settings.png" alt="">
+    <span class="tb-clock" id="clock"></span>
+  </div>
+
+  <nav class="dock" id="dock" aria-label="Page sections">
+    <a class="app" href="#top" data-name="Top" data-section="top"><img src="media/apple-touch-icon.png" alt=""></a>
+    <a class="app" href="#watch" data-name="Watch" data-section="watch"><img src="media/icons/music.png" alt=""></a>
+    <a class="app" href="#features" data-name="Features" data-section="features"><img src="media/icons/files.png" alt=""></a>
+    <a class="app" href="#install" data-name="Install" data-section="install"><img src="media/icons/settings.png" alt=""></a>
+    <a class="app" href="#privacy" data-name="Privacy" data-section="privacy"><img src="media/icons/notes.png" alt=""></a>
+    <span class="divider" aria-hidden="true"></span>
+    <a class="app" href="https://github.com/Rhytam23/WinDock" data-name="Source code"><img src="media/icons/browser.png" alt=""></a>
+    <a class="app" href="https://github.com/Rhytam23/WinDock/releases/latest/download/WinDock-Setup.exe" data-name="Download"><img src="media/icons/downloads.png" alt=""></a>
+  </nav>
+</body>
+</html>
