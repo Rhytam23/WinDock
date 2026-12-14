@@ -36,7 +36,7 @@ namespace WinDock
         readonly List<Hit> sidebarHits = new List<Hit>();
         RectangleF btnClose, btnMin, btnZoom, navBack, navFwd, searchRect;
 
-        const float SidebarW = 190, TopBar = 52, LogicalW = 660, LogicalH = 640;
+        const float SidebarW = 190, TopBar = 64, LogicalW = 660, LogicalH = 640;
 
         public SettingsWindow(List<SettingsPage> pages)
         {
@@ -412,15 +412,15 @@ namespace WinDock
             float viewH = Height - viewTop;
             scroll = Math.Max(0, Math.Min(scroll, Math.Max(0, contentHeight - viewH)));
             // top bar
-            navBack = new RectangleF(sw + U(14), U(14), U(24), U(24));
-            navFwd = new RectangleF(sw + U(40), U(14), U(24), U(24));
+            navBack = new RectangleF(sw + U(14), U(30), U(24), U(24));
+            navFwd = new RectangleF(sw + U(40), U(30), U(24), U(24));
             bool canBack = historyPos > 0, canFwd = historyPos < history.Count - 1;
             if (navBack.Contains(mouse) && canBack) Theme.FillRounded(g, pal.Hover, navBack, U(6));
             if (navFwd.Contains(mouse) && canFwd) Theme.FillRounded(g, pal.Hover, navFwd, U(6));
             Glyphs.Draw(g, "chevron-left", RectangleF.Inflate(navBack, -U(5), -U(5)), canBack ? pal.Text : Theme.WithAlpha(pal.SubText, 110));
             Glyphs.Draw(g, "chevron-right", RectangleF.Inflate(navFwd, -U(5), -U(5)), canFwd ? pal.Text : Theme.WithAlpha(pal.SubText, 110));
             using (var title = Theme.MakeFont(U(19), FontStyle.Bold))
-                Theme.DrawText(g, page.Title, title, pal.Text, new RectangleF(sw + U(74), U(10), Width - sw - U(90), U(32)), StringAlignment.Near, StringAlignment.Center);
+                Theme.DrawText(g, page.Title, title, pal.Text, new RectangleF(sw + U(74), U(26), Width - sw - U(90), U(32)), StringAlignment.Near, StringAlignment.Center);
             if (scroll > 1) using (var pen = new Pen(pal.Hairline)) g.DrawLine(pen, sw, viewTop - 0.5f, Width, viewTop - 0.5f);
 
             var state = g.Save();

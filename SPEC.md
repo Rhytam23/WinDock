@@ -221,6 +221,11 @@ The core "Mac look". WinDock draws **red / yellow / green buttons at the top-lef
 hides the Windows minimise / maximise / close buttons. It only draws *over* other apps; it never injects code
 into them.
 
+**Built so far:** WinDock's own windows (Settings, Launcher and Search) draw the three circles at the top-left, on
+their own row, with the rest of their top bar below. Close and minimise dismiss the Launcher and Search, and zoom
+does nothing there. Sections 9.1 to 9.3 below (other apps' windows) are not built, and they are under review: a
+drawn bar over another app's window cannot move that app's own buttons cleanly.
+
 ### 9.1 Behaviour of the buttons
 - 12 px circles (at 100% scaling) 8 px apart, 13 px from the left edge, vertically centred in the title area.
 - Hovering any of them shows ×, −, and ⤢ (or ⤡ when zoomed) symbols in all three.

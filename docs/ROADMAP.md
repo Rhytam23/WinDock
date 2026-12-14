@@ -24,6 +24,8 @@ The behaviour of each part is described in [SPEC.md](../SPEC.md).
 - [ ] 5. Pill (top-centre status pill)
 - [ ] 6. Quick Panel
 - [ ] 7. Window buttons on every window
+  - [x] WinDock's own windows (Settings, Launcher, Search): buttons at the top-left, on their own row
+  - [ ] Other apps' windows: under review, a drawn bar cannot move their own buttons cleanly
 - [ ] 8. Files (file browser)
 - [ ] 9. Window switcher (Alt+Tab style, drawn by WinDock, with live thumbnails)
 - [ ] 10. Update check (manual, opt-in; no background network calls)

@@ -7,6 +7,8 @@
 - Search: `Win+Space` opens a search box for apps, files in Desktop, Documents and Downloads, and settings pages.
   Arrow keys move, Enter opens, Esc closes. `Win+Space` no longer switches the keyboard language while WinDock runs.
 - Setting `winkey = start` makes the Windows key open the Start menu instead of the Launcher.
+- Settings, Launcher and Search have Mac-style close, minimise and zoom buttons at the top-left, on their own row.
+  Other apps' windows are not changed.
 
 ## 0.1.0 — first public release
 
