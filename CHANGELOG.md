@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Launcher: a full-screen grid of the installed apps (including Store apps) with a filter box. Tap the Windows key, press `Win+Shift+A`, or
+  click the dock's Launcher icon. Enter opens the first app; Esc or a click outside closes it.
+- Search: `Win+Space` opens a search box for apps, files in Desktop, Documents and Downloads, and settings pages.
+  Arrow keys move, Enter opens, Esc closes. `Win+Space` no longer switches the keyboard language while WinDock runs.
+- Setting `winkey = start` makes the Windows key open the Start menu instead of the Launcher.
+
 ## 0.1.0 — first public release
 
 **Dock**

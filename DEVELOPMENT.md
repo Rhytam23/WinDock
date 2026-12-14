@@ -60,7 +60,7 @@ scripts\Install.bat
 
 ## Tests
 
-- `scripts\test.bat` runs the unit tests in `tests\ConfigTests.cs`. They check the settings parser, including the
+- `scripts\test.bat` runs the unit tests in `tests\ConfigTests.cs` and `tests\LauncherTests.cs`. They check the settings parser, including the
   example in [SPEC.md, section 13](SPEC.md#13-configuration-file). No packages are needed.
 - `python tools\check_repo.py` checks every link and heading in the Markdown files, the local files the website uses,
   and that the version in `src\Program.cs` has a heading in `CHANGELOG.md`. Python 3 is needed.

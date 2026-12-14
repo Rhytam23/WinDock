@@ -133,6 +133,8 @@ namespace WinDock
 
             Dock = new DockWindow(Cfg);
             Dock.Start();
+            Keyboard.TapOpensLauncher = Cfg.Get("winkey", "launcher") != "start";
+            Keyboard.Install(messages, OpenLauncher, OpenSearch);
 
             tray = new NotifyIcon { Icon = Glyphs.MakeIcon(32), Text = "WinDock", Visible = true };
             var menu = Menus.Create();
@@ -146,6 +148,7 @@ namespace WinDock
             Microsoft.Win32.SystemEvents.UserPreferenceChanged += (s, e) => { if (e.Category == Microsoft.Win32.UserPreferenceCategory.General) ThemeChanged(); };
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => { if (Dock != null) Dock.ApplySettings(); };
             Microsoft.Win32.SystemEvents.SessionEnding += (s, e) => { Taskbar.Restore(); };
+            Microsoft.Win32.SystemEvents.SessionSwitch += (s, e) => { Keyboard.Reset(); };
             Application.ApplicationExit += (s, e) => Cleanup();
             if (openSettings) ShowSettings(null);
             Application.Run();
@@ -166,6 +169,7 @@ namespace WinDock
 
         public static void SettingsChanged()
         {
+            if (Cfg != null) Keyboard.TapOpensLauncher = Cfg.Get("winkey", "launcher") != "start";
             if (settings != null && !settings.IsDisposed) settings.Rebuild();
         }
 
@@ -183,10 +187,21 @@ namespace WinDock
             Apps.Activate(settings.Handle);
         }
 
-        /// <summary>Until the Launcher exists (milestone 4) this opens the Windows Start menu.</summary>
+        static LauncherWindow launcher;
+        static SearchWindow search;
+
+        /// <summary>Opens the Launcher (SPEC 4). It is created once and then shown and hidden.</summary>
         public static void OpenLauncher()
         {
-            Native.KeyCombo(0x11, 0x1B); // Ctrl+Esc
+            if (launcher == null || launcher.IsDisposed) launcher = new LauncherWindow();
+            launcher.Open();
+        }
+
+        /// <summary>Opens Search (SPEC 5).</summary>
+        public static void OpenSearch()
+        {
+            if (search == null || search.IsDisposed) search = new SearchWindow();
+            search.Open();
         }
 
         static void WatchConfig()
@@ -241,6 +256,7 @@ namespace WinDock
             if (cleaned) return;
             cleaned = true;
             try { if (watcher != null) watcher.EnableRaisingEvents = false; } catch { }
+            Keyboard.Uninstall();
             try { if (Dock != null) Dock.Shutdown(); } catch (Exception ex) { Log.Write("shutdown: " + ex.Message); }
             Taskbar.Restore();
             if (tray != null) { tray.Visible = false; tray.Dispose(); }

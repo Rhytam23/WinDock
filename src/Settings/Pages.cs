@@ -38,7 +38,7 @@ namespace WinDock
             add("appearance", "Appearance", "appearance", Color.FromArgb(60, 60, 66), "WINDOCK", Appearance);
             add("dock", "Dock", "dock", Color.FromArgb(28, 28, 30), "WINDOCK", Dock);
             add("menubar", "Menu Bar & Pill", "menubar", blue, "WINDOCK", () => Later("The menu bar (system menu, app menus, status readouts, tray icons) and the Pill", 3));
-            add("launcher", "Launcher", "grid", indigo, "WINDOCK", () => Later("The Launcher (all apps), Search and the Windows-key behaviour", 4));
+            add("launcher", "Launcher", "grid", indigo, "WINDOCK", () => LauncherPage());
             add("icons", "Icons", "star", orange, "WINDOCK", () => Later("Icon styles and custom icon packs", 9));
             add("buttons", "Window Buttons", "buttons", red, "WINDOCK", () => Later("The red / yellow / green buttons and the title row on every window", 5));
             add("gestures", "Gestures", "swipe", teal, "WINDOCK", () => Later("Touchpad swipes for the Overview", 7));
@@ -57,6 +57,18 @@ namespace WinDock
             add("sys-about", "About This PC", "info", grey, "SYSTEM", About);
             foreach (var p in list) if (p.Build == null) p.Build = () => new List<Section>();
             return list;
+        }
+
+        /// <summary>The Launcher page: the Windows-key choice. Categories, sorting and folders are not built yet.</summary>
+        static List<Section> LauncherPage()
+        {
+            return new List<Section>
+            {
+                new Section("Windows key").Add(new ToggleRow("Windows key opens Start instead of the Launcher",
+                    () => Cfg.Get("winkey", "launcher") == "start",
+                    v => { Cfg.Set("winkey", v ? "start" : "launcher"); Keyboard.TapOpensLauncher = !v; }))
+                    .Note("Tapping the Windows key opens the Launcher. Win+Shift+A opens it too, and Win+Space opens Search. Other Windows-key shortcuts always work as before."),
+            };
         }
 
         static List<Section> Later(string what, int milestone)

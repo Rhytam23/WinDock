@@ -160,6 +160,12 @@ selection; Shut Down… asks before doing anything.
 Acceptance: tap Win → Launcher opens; type "note" → Notepad is first; Enter → Notepad starts and the Launcher
 closes; Win+E still opens Explorer.
 
+Built so far: the apps from the shell's "All apps" list (Store apps and desktop apps) plus Start Menu shortcuts, the
+filter, Enter, Esc, click, the Windows-key tap, `Win+Shift+A`, the `winkey = start` setting and a scrolling grid.
+The Windows-key choice is on the Launcher settings page. The shortcuts `Win+Space` and `Win+Shift+A` are fixed for
+now; `hotkey-search` and `hotkey-launcher` in the settings file are not read yet. Not built yet: categories, sort
+modes, drag to dock, app folders and blur.
+
 ---
 
 ## 5. Search
@@ -167,6 +173,9 @@ closes; Win+E still opens Explorer.
 - `Win+Space` opens a centred search box (same look as the Launcher's search). It finds apps first, then files
   from the user's folders, then settings pages. Arrow keys move, Enter opens, Esc closes.
 - `Win+Space` must not switch the keyboard language while WinDock runs.
+
+Built so far: apps (Start Menu), files in Desktop, Documents and Downloads (top level only, refreshed every five
+minutes), and settings pages. Not built yet: subfolders and file icons in results.
 
 ---
 

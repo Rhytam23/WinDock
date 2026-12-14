@@ -10,7 +10,7 @@ using WinDock;
 
 namespace WinDock.Tests
 {
-    public static class Program
+    public static partial class Program
     {
         static int passed, failed;
         static string current = "";

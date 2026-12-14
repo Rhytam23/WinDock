@@ -11,5 +11,5 @@ if not exist "%CSC%" (
   exit /b 1
 )
 if not exist obj mkdir obj
-"%CSC%" /nologo /target:exe /out:obj\tests.exe /r:System.dll /r:System.Core.dll tests\ConfigTests.cs src\Config.cs || exit /b 1
+"%CSC%" /nologo /target:exe /out:obj\tests.exe /r:System.dll /r:System.Core.dll tests\ConfigTests.cs tests\LauncherTests.cs src\Config.cs src\Launcher\Matcher.cs || exit /b 1
 obj\tests.exe || exit /b 1
