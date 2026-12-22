@@ -164,8 +164,10 @@ closes; Win+E still opens Explorer.
 Built so far: the apps from the shell's "All apps" list (Store apps and desktop apps) plus Start Menu shortcuts, the
 filter, Enter, Esc, click, the Windows-key tap, `Win+Shift+A`, the `winkey = start` setting and a scrolling grid.
 The Windows-key choice is on the Launcher settings page. The shortcuts `Win+Space` and `Win+Shift+A` are fixed for
-now; `hotkey-search` and `hotkey-launcher` in the settings file are not read yet. Not built yet: categories, sort
-modes, drag to dock, app folders and blur.
+now; `hotkey-search` and `hotkey-launcher` in the settings file are not read yet. Sort chips (A-Z, Recent, Most used)
+sit under the filter box; Recent uses the date of each Start Menu shortcut, and Store apps, which the shell gives no
+date for, sort last. Most used counts the apps started from the Launcher or Search. The desktop behind the Launcher is
+blurred. Not built yet: categories, drag to dock and app folders.
 
 ---
 
@@ -175,8 +177,8 @@ modes, drag to dock, app folders and blur.
   from the user's folders, then settings pages. Arrow keys move, Enter opens, Esc closes.
 - `Win+Space` must not switch the keyboard language while WinDock runs.
 
-Built so far: apps (Start Menu), files in Desktop, Documents and Downloads (top level only, refreshed every five
-minutes), and settings pages. Not built yet: subfolders and file icons in results.
+Built so far: apps (Start Menu), files in Desktop, Documents and Downloads (those folders and their subfolders, three
+levels down, refreshed every five minutes), and settings pages. Each app and file row shows its icon.
 
 ---
 

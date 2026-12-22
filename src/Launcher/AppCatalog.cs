@@ -14,6 +14,7 @@ namespace WinDock
     {
         public string Name;     // shown under the icon
         public string Target;   // starting this starts the app: a shell:AppsFolder address or a shortcut file
+        public DateTime Added;  // when the shortcut was made (Start Menu apps); MinValue when the shell does not say
     }
 
     public static class AppCatalog
@@ -125,7 +126,11 @@ namespace WinDock
                 try
                 {
                     foreach (string lnk in Directory.EnumerateFiles(root, "*.lnk", SearchOption.AllDirectories))
-                        list.Add(new AppEntry { Name = Path.GetFileNameWithoutExtension(lnk), Target = lnk });
+                    {
+                        DateTime added;
+                        try { added = File.GetLastWriteTime(lnk); } catch (Exception) { added = DateTime.MinValue; }
+                        list.Add(new AppEntry { Name = Path.GetFileNameWithoutExtension(lnk), Target = lnk, Added = added });
+                    }
                 }
                 catch (Exception ex) { Log.Write("app scan: " + ex.Message); }
             }
@@ -136,6 +141,50 @@ namespace WinDock
         {
             string n = name.ToLowerInvariant();
             return n.StartsWith("uninstall") || n.EndsWith("uninstall") || n == "readme" || n.EndsWith(" readme");
+        }
+
+        // How often each app has been started from the Launcher or Search. Kept in %AppData%\WinDock\launch-counts.txt.
+        static readonly Dictionary<string, int> counts = LoadCounts();
+        static string CountsPath { get { return Path.Combine(Config.Dir, "launch-counts.txt"); } }
+
+        static Dictionary<string, int> LoadCounts()
+        {
+            var d = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (!File.Exists(CountsPath)) return d;
+                foreach (string line in File.ReadAllLines(CountsPath))
+                {
+                    int tab = line.LastIndexOf('\t'), n;
+                    if (tab > 0 && int.TryParse(line.Substring(tab + 1), out n)) d[line.Substring(0, tab)] = n;
+                }
+            }
+            catch (Exception ex) { Log.Write("launch counts: " + ex.Message); }
+            return d;
+        }
+
+        /// <summary>How many times this app has been started from WinDock.</summary>
+        public static int Uses(string target)
+        {
+            int n;
+            return counts.TryGetValue(target, out n) ? n : 0;
+        }
+
+        /// <summary>Starts an app from the Launcher or Search and counts the start. Call on the UI thread.</summary>
+        public static void Launch(AppEntry a)
+        {
+            int n;
+            counts.TryGetValue(a.Target, out n);
+            counts[a.Target] = n + 1;
+            try
+            {
+                Directory.CreateDirectory(Config.Dir);
+                var lines = new List<string>();
+                foreach (var pair in counts) lines.Add(pair.Key + "\t" + pair.Value);
+                File.WriteAllLines(CountsPath, lines.ToArray());
+            }
+            catch (Exception ex) { Log.Write("launch counts save: " + ex.Message); }
+            OpenPath(a.Target);
         }
 
         /// <summary>Opens a file, folder, shortcut or ms-settings: address the way Explorer would.</summary>

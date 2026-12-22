@@ -1,6 +1,7 @@
 // WinDock - Search (SPEC 5): a box in the middle of the screen. It finds apps first, then files from Desktop,
-// Documents and Downloads, then settings pages. Arrow keys move, Enter opens, Esc closes.
-// Files are listed by a background scan (top level of those folders only, capped), refreshed every few minutes.
+// Documents and Downloads, then settings pages. Arrow keys move, Enter opens, Esc closes. Rows show their icons.
+// Files are listed by a background scan (those folders and their subfolders, three levels down, capped per folder),
+// refreshed every few minutes.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -11,19 +12,27 @@ namespace WinDock
 {
     public class SearchWindow : Form
     {
-        const int PanelW = 620, BoxH = 52, RowH = 46, MaxRows = 8, MaxFilesPerFolder = 1000;
+        const int PanelW = 620, BoxH = 52, RowH = 46, MaxRows = 8, MaxFilesPerFolder = 1000, MaxDepth = 3;
         const int HintH = 26;     // room for the hint or "No results" line when there are no rows
+        const int IconPx = 28, IconLeft = 12, TextLeftWithIcon = 50, TextLeft = 12;
         static readonly TimeSpan RescanAfter = TimeSpan.FromMinutes(5);
 
         class Result
         {
             public string Title, Sub;
+            public string IconTarget;   // what to draw as the icon; null for settings pages
             public Action Open;
         }
 
         class FileHit
         {
-            public string Name, Path, Folder;
+            public string Name, Path, Folder;   // Folder: where it is, e.g. "Documents > Projects"
+        }
+
+        class DirToList                       // a folder still to be listed, with how deep it is below its top folder
+        {
+            public string Path, Label;
+            public int Depth;
         }
 
         readonly TextBox box = new TextBox();
@@ -31,6 +40,7 @@ namespace WinDock
         readonly Font subFont = Theme.MakeFont(12f, FontStyle.Regular);
         readonly List<FileHit> files = new List<FileHit>();
         readonly List<Result> results = new List<Result>();
+        readonly Dictionary<string, Bitmap> icons = new Dictionary<string, Bitmap>(StringComparer.OrdinalIgnoreCase);
         List<SettingsPage> pages;
         DateTime filesScanned = DateTime.MinValue;
         bool scanningFiles;
@@ -86,34 +96,54 @@ namespace WinDock
             });
         }
 
+        /// <summary>Lists the files and folders in Desktop, Documents and Downloads, breadth first, down to MaxDepth
+        /// levels below each. Each of the three folders gets its own cap, so a full Desktop cannot hide Downloads.</summary>
         static List<FileHit> ScanUserFiles()
         {
             var list = new List<FileHit>();
             string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            string[] folders =
+            string[] roots =
             {
                 Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                 Path.Combine(home, "Documents"),
                 Path.Combine(home, "Downloads")
             };
-            foreach (string dir in folders)
+            foreach (string root in roots)
             {
-                if (!Directory.Exists(dir)) continue;
-                string folderName = Path.GetFileName(dir.TrimEnd('\\'));
-                int taken = 0;            // each folder gets its own cap, so a full Desktop cannot hide Downloads
-                try
+                if (!Directory.Exists(root)) continue;
+                int taken = 0;
+                var todo = new Queue<DirToList>();
+                todo.Enqueue(new DirToList { Path = root, Label = Path.GetFileName(root.TrimEnd('\\')), Depth = 0 });
+                while (todo.Count > 0 && taken < MaxFilesPerFolder)
                 {
-                    foreach (string p in Directory.EnumerateFileSystemEntries(dir))
+                    DirToList dir = todo.Dequeue();
+                    try
                     {
-                        string name = Path.GetFileName(p);
-                        if (name.StartsWith(".", StringComparison.Ordinal) || name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
-                        list.Add(new FileHit { Name = name, Path = p, Folder = folderName });
-                        if (++taken >= MaxFilesPerFolder) break;
+                        foreach (string p in Directory.EnumerateFileSystemEntries(dir.Path))
+                        {
+                            string name = Path.GetFileName(p);
+                            if (name.StartsWith(".", StringComparison.Ordinal) || name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
+                            list.Add(new FileHit { Name = name, Path = p, Folder = dir.Label });
+                            if (++taken >= MaxFilesPerFolder) break;
+                            if (dir.Depth < MaxDepth && IsRealFolder(p))
+                                todo.Enqueue(new DirToList { Path = p, Label = dir.Label + " > " + name, Depth = dir.Depth + 1 });
+                        }
                     }
+                    catch (Exception ex) { Log.Write("file scan " + dir.Path + ": " + ex.Message); }
                 }
-                catch (Exception ex) { Log.Write("file scan " + dir + ": " + ex.Message); }
             }
             return list;
+        }
+
+        /// <summary>A folder, not a link to one: links are not followed, so a loop cannot trap the scan.</summary>
+        static bool IsRealFolder(string p)
+        {
+            try
+            {
+                FileAttributes a = File.GetAttributes(p);
+                return (a & FileAttributes.Directory) != 0 && (a & FileAttributes.ReparsePoint) == 0;
+            }
+            catch (Exception) { return false; }
         }
 
         void Filter()
@@ -126,12 +156,12 @@ namespace WinDock
                 foreach (AppEntry a in Matcher.Rank(AppCatalog.Cached, x => x.Name, q))
                 {
                     AppEntry app = a;
-                    results.Add(new Result { Title = app.Name, Sub = "Application", Open = () => AppCatalog.OpenPath(app.Target) });
+                    results.Add(new Result { Title = app.Name, Sub = "Application", IconTarget = app.Target, Open = () => AppCatalog.Launch(app) });
                 }
                 foreach (FileHit f in Matcher.Rank(files, x => x.Name, q))
                 {
                     FileHit file = f;
-                    results.Add(new Result { Title = file.Name, Sub = file.Folder, Open = () => AppCatalog.OpenPath(file.Path) });
+                    results.Add(new Result { Title = file.Name, Sub = file.Folder, IconTarget = file.Path, Open = () => AppCatalog.OpenPath(file.Path) });
                 }
                 if (pages != null)
                 {
@@ -182,6 +212,19 @@ namespace WinDock
             r.Open();
         }
 
+        /// <summary>Starts loading a row's icon once. It is drawn when it arrives.</summary>
+        void RequestIcon(string target)
+        {
+            if (icons.ContainsKey(target)) return;
+            icons[target] = null;
+            IconLoader.Request(() => Shell.GetImage(target, 32, true), bmp =>
+            {
+                if (bmp == null) return;
+                icons[target] = bmp;
+                Invalidate();
+            });
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
@@ -203,8 +246,20 @@ namespace WinDock
             {
                 var rr = new RectangleF(8, BoxH + 8 + i * RowH, PanelW - 16, RowH - 4);
                 if (i == selected) Theme.FillRounded(g, Color.FromArgb(64, 98, 180), rr, 8);
-                Theme.DrawText(g, results[i].Title, titleFont, Color.White, new RectangleF(rr.X + 12, rr.Y + 3, rr.Width - 24, 22), StringAlignment.Near, StringAlignment.Center);
-                Theme.DrawText(g, results[i].Sub, subFont, Color.FromArgb(170, 170, 180), new RectangleF(rr.X + 12, rr.Y + 23, rr.Width - 24, 16), StringAlignment.Near, StringAlignment.Center);
+
+                float textLeft = rr.X + TextLeft;
+                string target = results[i].IconTarget;
+                if (target != null)
+                {
+                    RequestIcon(target);
+                    Bitmap bmp;
+                    if (icons.TryGetValue(target, out bmp) && bmp != null)
+                        g.DrawImage(bmp, rr.X + IconLeft, rr.Y + (rr.Height - IconPx) / 2f, IconPx, IconPx);
+                    textLeft = rr.X + TextLeftWithIcon;
+                }
+                float textW = rr.Right - textLeft - 12;
+                Theme.DrawText(g, results[i].Title, titleFont, Color.White, new RectangleF(textLeft, rr.Y + 3, textW, 22), StringAlignment.Near, StringAlignment.Center);
+                Theme.DrawText(g, results[i].Sub, subFont, Color.FromArgb(170, 170, 180), new RectangleF(textLeft, rr.Y + 23, textW, 16), StringAlignment.Near, StringAlignment.Center);
             }
         }
 
@@ -226,6 +281,8 @@ namespace WinDock
             {
                 titleFont.Dispose();
                 subFont.Dispose();
+                foreach (Bitmap b in icons.Values) if (b != null) b.Dispose();
+                icons.Clear();
             }
             base.Dispose(disposing);
         }

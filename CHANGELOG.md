@@ -6,6 +6,8 @@
   click the dock's Launcher icon. Enter opens the first app; Esc or a click outside closes it.
 - Search: `Win+Space` opens a search box for apps, files in Desktop, Documents and Downloads, and settings pages.
   Arrow keys move, Enter opens, Esc closes. `Win+Space` no longer switches the keyboard language while WinDock runs.
+- Launcher: sort chips (A-Z, Recent, Most used) and a blurred desktop behind the grid.
+- Search: also finds files in subfolders of Desktop, Documents and Downloads, and shows icons for apps and files.
 - Setting `winkey = start` makes the Windows key open the Start menu instead of the Launcher.
 
 ## 0.1.0 — first public release

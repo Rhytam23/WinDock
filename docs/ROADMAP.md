@@ -16,10 +16,12 @@ The behaviour of each part is described in [SPEC.md](../SPEC.md).
 - [ ] 1. Menu bar, with a System menu and app menus
 - [ ] 2. Launcher (all apps)
   - [x] Installed apps (Store and desktop), filter box, scrolling grid, Enter / Esc / click, `Win+Shift+A`, Windows-key tap, `winkey = start` toggle
-  - [ ] Categories, sort modes, dragging apps to the dock, app folders, background blur
+  - [x] Sort chips (A-Z, Recent, Most used), blurred background
+  - [ ] Categories, dragging apps to the dock, app folders, Store-app install dates
 - [ ] 3. Search
   - [x] Apps, files in Desktop / Documents / Downloads, settings pages, `Win+Space`, arrow keys
-  - [ ] Files in subfolders, search-result icons, file previews
+  - [x] Files in subfolders (three levels down), search-result icons
+  - [ ] File previews
 - [ ] 4. Overview (all windows)
 - [ ] 5. Pill (top-centre status pill)
 - [ ] 6. Quick Panel

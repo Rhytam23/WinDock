@@ -1,11 +1,13 @@
 // WinDock - the Launcher (SPEC 4): a full-screen grid of the apps in the Start Menu, with a filter box at the top.
 // Built once and then hidden and shown again, so opening it is quick. Icons load on the background icon thread,
-// for the tiles on screen as they are drawn.
-// Built now: filter, Enter opens the first result, click an app, Esc or a click on empty space closes it.
-// Not built yet: categories, sort modes, dragging apps to the dock, app folders, Store apps, background blur.
+// for the tiles on screen as they are drawn. The desktop behind it is captured when it opens and drawn blurred.
+// Built now: filter, Enter opens the first result, click an app, Esc or a click on empty space closes it,
+// sort chips (A-Z, Recent, Most used), blurred background.
+// Not built yet: categories, dragging apps to the dock, app folders, Store-app install dates.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -13,17 +15,24 @@ namespace WinDock
 {
     public class LauncherWindow : Form
     {
-        const int TileW = 132, TileH = 128, IconPx = 64, TopY = 120;
+        const int TileW = 132, TileH = 128, IconPx = 64, TopY = 140;
+        const int ChipW = 96, ChipH = 26, ChipY = 100, ChipGap = 8;
         const int EM_SETCUEBANNER = 0x1501;
+
+        enum Sort { AZ = 0, Recent = 1, Most = 2 }
+        static readonly string[] SortLabels = { "A-Z", "Recent", "Most used" };
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, string l);
 
         readonly TextBox box = new TextBox();
         readonly Font labelFont = Theme.MakeFont(14f, FontStyle.Regular);
+        readonly Font chipFont = Theme.MakeFont(13f, FontStyle.Regular);
         readonly List<AppEntry> shown = new List<AppEntry>();
         readonly List<RectangleF> tiles = new List<RectangleF>();
         readonly Dictionary<string, Bitmap> icons = new Dictionary<string, Bitmap>(StringComparer.OrdinalIgnoreCase);
+        Bitmap backdrop;          // the desktop behind the Launcher, blurred; null if it could not be captured
+        Sort sort = Sort.AZ;
         int hover = -1;
         int scroll;               // how far the grid is scrolled down, in pixels
 
@@ -55,13 +64,54 @@ namespace WinDock
         /// <summary>Shows the Launcher over the screen the mouse is on.</summary>
         public void Open()
         {
-            Bounds = Screen.FromPoint(Cursor.Position).Bounds;
+            Rectangle area = Screen.FromPoint(Cursor.Position).Bounds;
+            if (!Visible) Capture(area);   // the desktop as it is now, taken before this window covers it
+            Bounds = area;
             box.Text = "";
             Filter();
-            AppCatalog.Refresh(Filter);   // rescans if the list is old; Filter runs again when the new list is in
+            AppCatalog.Refresh(Filter);    // rescans if the list is old; Filter runs again when the new list is in
             Show();
             Apps.Activate(Handle);
             box.Focus();
+        }
+
+        /// <summary>Copies the screen and blurs it cheaply: shrink it 16 times, then stretch it back up smoothly.</summary>
+        void Capture(Rectangle area)
+        {
+            DisposeBackdrop();
+            try
+            {
+                using (var full = new Bitmap(area.Width, area.Height))
+                {
+                    using (Graphics g = Graphics.FromImage(full)) g.CopyFromScreen(area.Location, Point.Empty, area.Size);
+                    int w = Math.Max(1, area.Width / 16), h = Math.Max(1, area.Height / 16);
+                    using (var small = new Bitmap(w, h))
+                    {
+                        using (Graphics g = Graphics.FromImage(small))
+                        {
+                            g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+                            g.DrawImage(full, 0, 0, w, h);
+                        }
+                        backdrop = new Bitmap(area.Width, area.Height);
+                        using (Graphics g = Graphics.FromImage(backdrop))
+                        {
+                            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                            g.DrawImage(small, 0, 0, area.Width, area.Height);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Write("launcher backdrop: " + ex.Message);
+                DisposeBackdrop();
+            }
+        }
+
+        void DisposeBackdrop()
+        {
+            if (backdrop != null) backdrop.Dispose();
+            backdrop = null;
         }
 
         protected override void OnResize(EventArgs e)
@@ -76,9 +126,28 @@ namespace WinDock
         {
             shown.Clear();
             shown.AddRange(Matcher.Rank(AppCatalog.Cached, a => a.Name, box.Text));
+            // with a filter the order is by match (Matcher); without one, the chosen sort applies
+            if (box.Text.Trim().Length == 0) SortShown();
             hover = -1;
             scroll = 0;
             Invalidate();
+        }
+
+        void SortShown()
+        {
+            if (sort == Sort.Recent)
+                shown.Sort((a, b) =>
+                {
+                    int c = b.Added.CompareTo(a.Added);   // newest first; apps the shell gives no date sink to the end
+                    return c != 0 ? c : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+                });
+            else if (sort == Sort.Most)
+                shown.Sort((a, b) =>
+                {
+                    int c = AppCatalog.Uses(b.Target).CompareTo(AppCatalog.Uses(a.Target));
+                    return c != 0 ? c : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+                });
+            // A-Z is already the order the catalog gives
         }
 
         /// <summary>Starts loading an icon once. The icon is drawn when it arrives.</summary>
@@ -112,7 +181,14 @@ namespace WinDock
         void Launch(AppEntry a)
         {
             Hide();
-            AppCatalog.OpenPath(a.Target);
+            AppCatalog.Launch(a);
+        }
+
+        RectangleF ChipRect(int i)
+        {
+            int total = 3 * ChipW + 2 * ChipGap;
+            int x = (ClientSize.Width - total) / 2 + i * (ChipW + ChipGap);
+            return new RectangleF(x, ChipY, ChipW, ChipH);
         }
 
         int Columns() { return Math.Max(1, (ClientSize.Width - 80) / TileW); }
@@ -140,7 +216,22 @@ namespace WinDock
         {
             Graphics g = e.Graphics;
             Theme.HighQuality(g);
-            g.Clear(BackColor);
+            if (backdrop != null)
+            {
+                g.DrawImage(backdrop, 0, 0, ClientSize.Width, ClientSize.Height);
+                using (var veil = new SolidBrush(Color.FromArgb(185, BackColor))) g.FillRectangle(veil, ClientRectangle);
+            }
+            else g.Clear(BackColor);
+
+            for (int c = 0; c < SortLabels.Length; c++)
+            {
+                RectangleF cr = ChipRect(c);
+                bool on = (int)sort == c;
+                Theme.FillRounded(g, on ? Color.FromArgb(235, 235, 240) : Color.FromArgb(60, 60, 70), cr, 13);
+                Theme.DrawText(g, SortLabels[c], chipFont, on ? Color.FromArgb(20, 20, 24) : Color.White, cr,
+                    StringAlignment.Center, StringAlignment.Center);
+            }
+
             tiles.Clear();
             int cols = Columns();
             int left = (ClientSize.Width - cols * TileW) / 2;
@@ -188,6 +279,12 @@ namespace WinDock
         {
             base.OnMouseDown(e);
             if (e.Button != MouseButtons.Left) return;
+            for (int c = 0; c < SortLabels.Length; c++)
+            {
+                if (!ChipRect(c).Contains(e.Location)) continue;
+                if ((int)sort != c) { sort = (Sort)c; Filter(); }
+                return;
+            }
             int i = TileAt(e.Location);
             if (i >= 0 && i < shown.Count) Launch(shown[i]);
             else if (!box.Bounds.Contains(e.Location)) Hide();
@@ -199,7 +296,9 @@ namespace WinDock
             {
                 foreach (Bitmap b in icons.Values) if (b != null) b.Dispose();
                 icons.Clear();
+                DisposeBackdrop();
                 labelFont.Dispose();
+                chipFont.Dispose();
             }
             base.Dispose(disposing);
         }
