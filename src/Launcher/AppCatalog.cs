@@ -18,6 +18,37 @@ namespace WinDock
 
     public static class AppCatalog
     {
+        static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(2);
+        static List<AppEntry> cache = new List<AppEntry>();
+        static DateTime scannedAt = DateTime.MinValue;
+        static bool scanning;
+        static readonly List<Action> waiting = new List<Action>();
+
+        /// <summary>The last scan, A-Z. Shared by the Launcher and Search. Only read it on the UI thread.</summary>
+        public static List<AppEntry> Cached { get { return cache; } }
+
+        /// <summary>True once a scan has finished (an empty list after a scan means no apps were found).</summary>
+        public static bool Loaded { get { return scannedAt != DateTime.MinValue; } }
+
+        /// <summary>Rescans when the list is missing or older than two minutes. Call on the UI thread.
+        /// `done` runs on the UI thread once Cached is up to date: at once when no scan is needed.</summary>
+        public static void Refresh(Action done)
+        {
+            if (scanning) { if (done != null) waiting.Add(done); return; }
+            if (Loaded && DateTime.Now - scannedAt < MaxAge) { if (done != null) done(); return; }
+            scanning = true;
+            if (done != null) waiting.Add(done);
+            IconLoader.Request(Scan, list =>
+            {
+                cache = list;
+                scannedAt = DateTime.Now;
+                scanning = false;
+                Action[] pending = waiting.ToArray();
+                waiting.Clear();
+                foreach (Action a in pending) a();
+            });
+        }
+
         /// <summary>All apps, A-Z, each name listed once. Uninstallers and readmes are left out.
         /// Reads the disk and the shell, so call it on the icon thread (an STA thread), not the UI thread.</summary>
         public static List<AppEntry> Scan()
@@ -104,7 +135,7 @@ namespace WinDock
         static bool IsUninstaller(string name)
         {
             string n = name.ToLowerInvariant();
-            return n.StartsWith("uninstall") || n.EndsWith("uninstall") || n.Contains("readme");
+            return n.StartsWith("uninstall") || n.EndsWith("uninstall") || n == "readme" || n.EndsWith(" readme");
         }
 
         /// <summary>Opens a file, folder, shortcut or ms-settings: address the way Explorer would.</summary>

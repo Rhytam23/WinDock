@@ -149,7 +149,8 @@ selection; Shut Down… asks before doing anything.
 ## 4. Launcher (all apps)
 
 - Opens full screen over a blurred desktop: a grid of every installed app (Start Menu shortcuts + Store apps),
-  with a search field at the top showing the **Windows logo** and the placeholder "Applications".
+  with a search field at the top showing the placeholder "Applications". The field has no logo: WinDock does not use
+  Microsoft logos (AGENTS.md).
 - Typing filters the grid instantly. Enter opens the first result. Esc or clicking empty space closes it.
 - Category chips (All, Productivity, Creativity, Utilities, Games, …) filter the grid; a sort button switches
   between A–Z, most used and recently installed.

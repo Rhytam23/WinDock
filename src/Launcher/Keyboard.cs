@@ -3,9 +3,11 @@
 //   * Win+Space opens Search. It is swallowed so Windows does not switch the keyboard language.
 //   * Win+Shift+A opens the Launcher.
 // Every other Windows-key combination passes through untouched.
+// The hook lives on its own thread with its own message loop, so a busy UI thread cannot make Windows drop it.
 // The hook callback only decides and posts work to the UI thread, so it stays fast (Windows removes slow hooks).
 using System;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace WinDock
@@ -36,31 +38,76 @@ namespace WinDock
         [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 
+        [StructLayout(LayoutKind.Sequential)]
+        struct MSG
+        {
+            public IntPtr hwnd;
+            public uint message;
+            public IntPtr wParam, lParam;
+            public uint time;
+            public int x, y;
+        }
+
+        [DllImport("user32.dll")] static extern int GetMessage(out MSG msg, IntPtr hWnd, uint min, uint max);
+        [DllImport("user32.dll")] static extern bool TranslateMessage(ref MSG msg);
+        [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref MSG msg);
+        [DllImport("user32.dll")] static extern bool PostThreadMessage(uint threadId, uint msg, IntPtr wParam, IntPtr lParam);
+        const uint WM_QUIT = 0x12;
+
         static IntPtr hook = IntPtr.Zero;
         static HookProc proc;                 // kept in a field so the garbage collector never frees it
         static Control host;                  // the UI thread's window: work is posted to it
         static Action openLauncher, openSearch;
+        static Thread thread;                 // the hook's own thread: it does nothing but pump messages and decide keys
+        static volatile uint threadId;
+        static readonly object gate = new object(); // the hook thread and the UI thread both touch the state below
         static bool winDown, otherKey, swallowedDuringWin;
         static int swallowedKey;              // a key we swallowed on key-down; its key-up is swallowed too
 
-        /// <summary>Installs the hook. Call on the UI thread. The callbacks run on the UI thread.</summary>
+        /// <summary>Installs the hook on its own thread. Call on the UI thread. The launcher and search callbacks run on the UI thread.</summary>
         public static void Install(Control uiHost, Action launcher, Action search)
         {
             host = uiHost;
             openLauncher = launcher;
             openSearch = search;
+            var ready = new ManualResetEvent(false);
+            thread = new Thread(() => HookLoop(ready)) { IsBackground = true, Name = "WinDock keys" };
+            thread.Start();
+            ready.WaitOne(3000);
+        }
+
+        static void HookLoop(ManualResetEvent ready)
+        {
+            threadId = Native.GetCurrentThreadId();
             proc = Callback;
             hook = SetWindowsHookEx(WH_KEYBOARD_LL, proc, Marshal.GetHINSTANCE(typeof(Keyboard).Module), 0);
             if (hook == IntPtr.Zero) Log.Write("keyboard hook not installed: error " + Marshal.GetLastWin32Error());
-        }
-
-        public static void Uninstall()
-        {
+            ready.Set();
+            // Windows calls a low-level hook on the thread that installed it, and only while that thread pumps messages.
+            // This loop runs until WM_QUIT (Uninstall), so the hook is never starved by the UI thread.
+            MSG msg;
+            while (GetMessage(out msg, IntPtr.Zero, 0, 0) > 0)
+            {
+                TranslateMessage(ref msg);
+                DispatchMessage(ref msg);
+            }
             if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook);
             hook = IntPtr.Zero;
         }
 
+        public static void Uninstall()
+        {
+            uint id = threadId;
+            threadId = 0;
+            if (id != 0) PostThreadMessage(id, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+        }
+
         static IntPtr Callback(int code, IntPtr wParam, IntPtr lParam)
+        {
+            lock (gate) { return Decide(code, wParam, lParam); }
+        }
+
+        static IntPtr Decide(int code, IntPtr wParam, IntPtr lParam)
         {
             if (code < 0) return CallNextHookEx(hook, code, wParam, lParam);
             try
@@ -151,8 +198,11 @@ namespace WinDock
         /// <summary>Forgets any Windows-key state. Called when the session is locked or unlocked, when the key-ups may be lost.</summary>
         public static void Reset()
         {
-            ResetWin();
-            swallowedKey = 0;
+            lock (gate)
+            {
+                ResetWin();
+                swallowedKey = 0;
+            }
         }
 
         static void Post(Action work)

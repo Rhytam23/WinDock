@@ -1,27 +1,29 @@
 // WinDock - the Launcher (SPEC 4): a full-screen grid of the apps in the Start Menu, with a filter box at the top.
-// Built once and then hidden and shown again, so opening it is quick. Icons load on the background icon thread.
+// Built once and then hidden and shown again, so opening it is quick. Icons load on the background icon thread,
+// for the tiles on screen as they are drawn.
 // Built now: filter, Enter opens the first result, click an app, Esc or a click on empty space closes it.
 // Not built yet: categories, sort modes, dragging apps to the dock, app folders, Store apps, background blur.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace WinDock
 {
     public class LauncherWindow : Form
     {
-        const int TileW = 132, TileH = 128, IconPx = 64, TopY = 120, MaxIcons = 200;
-        static readonly TimeSpan RescanAfter = TimeSpan.FromMinutes(2);
+        const int TileW = 132, TileH = 128, IconPx = 64, TopY = 120;
+        const int EM_SETCUEBANNER = 0x1501;
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, string l);
 
         readonly TextBox box = new TextBox();
         readonly Font labelFont = Theme.MakeFont(14f, FontStyle.Regular);
-        readonly List<AppEntry> all = new List<AppEntry>();
         readonly List<AppEntry> shown = new List<AppEntry>();
         readonly List<RectangleF> tiles = new List<RectangleF>();
         readonly Dictionary<string, Bitmap> icons = new Dictionary<string, Bitmap>(StringComparer.OrdinalIgnoreCase);
-        DateTime scannedAt = DateTime.MinValue;
-        bool scanning;
         int hover = -1;
         int scroll;               // how far the grid is scrolled down, in pixels
 
@@ -43,6 +45,7 @@ namespace WinDock
             box.TextChanged += (s, e) => Filter();
             box.KeyDown += (s, e) => BoxKey(e);
             box.MouseWheel += (s, e) => ScrollBy(e.Delta / 2);   // the filter box has focus, so forward its wheel events
+            box.HandleCreated += (s, e) => SendMessage(box.Handle, EM_SETCUEBANNER, (IntPtr)1, "Applications");
             Controls.Add(box);
 
             // clicking another window closes the Launcher
@@ -55,47 +58,30 @@ namespace WinDock
             Bounds = Screen.FromPoint(Cursor.Position).Bounds;
             box.Text = "";
             Filter();
+            AppCatalog.Refresh(Filter);   // rescans if the list is old; Filter runs again when the new list is in
             Show();
             Apps.Activate(Handle);
             box.Focus();
-            if (!scanning && DateTime.Now - scannedAt > RescanAfter) Rescan();
         }
 
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
             box.SetBounds((ClientSize.Width - 460) / 2, 48, 460, 44);
+            scroll = Math.Min(scroll, MaxScroll());
             Invalidate();
-        }
-
-        void Rescan()
-        {
-            scanning = true;
-            IconLoader.Request(AppCatalog.Scan, list =>
-            {
-                scanning = false;
-                scannedAt = DateTime.Now;
-                all.Clear();
-                all.AddRange(list);
-                Filter();
-            });
         }
 
         void Filter()
         {
             shown.Clear();
-            shown.AddRange(Matcher.Rank(all, a => a.Name, box.Text));
+            shown.AddRange(Matcher.Rank(AppCatalog.Cached, a => a.Name, box.Text));
             hover = -1;
             scroll = 0;
-            int requested = 0;
-            foreach (AppEntry a in shown)
-            {
-                if (requested++ >= MaxIcons) break;
-                RequestIcon(a);
-            }
             Invalidate();
         }
 
+        /// <summary>Starts loading an icon once. The icon is drawn when it arrives.</summary>
         void RequestIcon(AppEntry a)
         {
             if (icons.ContainsKey(a.Target)) return;
@@ -166,6 +152,7 @@ namespace WinDock
                 if (tile.Bottom < 0 || tile.Top > ClientSize.Height) continue;
                 if (i == hover) Theme.FillRounded(g, Color.FromArgb(52, 52, 62), tile, 16);
 
+                RequestIcon(shown[i]);    // loads the icons of the tiles on screen, however many apps there are
                 var ir = new RectangleF(tile.X + (TileW - IconPx) / 2f, tile.Y + 10, IconPx, IconPx);
                 Bitmap bmp;
                 if (icons.TryGetValue(shown[i].Target, out bmp) && bmp != null)
@@ -179,7 +166,7 @@ namespace WinDock
             if (shown.Count == 0)
             {
                 var empty = new RectangleF(0, TopY, ClientSize.Width, 30);
-                Theme.DrawText(g, all.Count == 0 ? "Loading apps..." : "No apps match", labelFont, Color.FromArgb(150, 150, 160), empty, StringAlignment.Center, StringAlignment.Near);
+                Theme.DrawText(g, AppCatalog.Loaded ? "No apps match" : "Loading apps...", labelFont, Color.FromArgb(150, 150, 160), empty, StringAlignment.Center, StringAlignment.Near);
             }
         }
 
@@ -204,6 +191,17 @@ namespace WinDock
             int i = TileAt(e.Location);
             if (i >= 0 && i < shown.Count) Launch(shown[i]);
             else if (!box.Bounds.Contains(e.Location)) Hide();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                foreach (Bitmap b in icons.Values) if (b != null) b.Dispose();
+                icons.Clear();
+                labelFont.Dispose();
+            }
+            base.Dispose(disposing);
         }
     }
 }

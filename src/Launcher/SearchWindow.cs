@@ -11,7 +11,8 @@ namespace WinDock
 {
     public class SearchWindow : Form
     {
-        const int PanelW = 620, BoxH = 52, RowH = 46, MaxRows = 8, MaxFiles = 3000;
+        const int PanelW = 620, BoxH = 52, RowH = 46, MaxRows = 8, MaxFilesPerFolder = 1000;
+        const int HintH = 26;     // room for the hint or "No results" line when there are no rows
         static readonly TimeSpan RescanAfter = TimeSpan.FromMinutes(5);
 
         class Result
@@ -28,12 +29,11 @@ namespace WinDock
         readonly TextBox box = new TextBox();
         readonly Font titleFont = Theme.MakeFont(16f, FontStyle.Regular);
         readonly Font subFont = Theme.MakeFont(12f, FontStyle.Regular);
-        readonly List<AppEntry> apps = new List<AppEntry>();
         readonly List<FileHit> files = new List<FileHit>();
         readonly List<Result> results = new List<Result>();
         List<SettingsPage> pages;
-        DateTime appsScanned = DateTime.MinValue, filesScanned = DateTime.MinValue;
-        bool scanningApps, scanningFiles;
+        DateTime filesScanned = DateTime.MinValue;
+        bool scanningFiles;
         int selected;
 
         public SearchWindow()
@@ -65,25 +65,12 @@ namespace WinDock
             Location = new Point(area.Left + (area.Width - PanelW) / 2, area.Top + area.Height / 5);
             box.Text = "";
             if (pages == null) pages = Pages.All();   // built once: the settings page list does not change
-            if (!scanningApps && DateTime.Now - appsScanned > TimeSpan.FromMinutes(2)) ScanApps();
             if (!scanningFiles && DateTime.Now - filesScanned > RescanAfter) ScanFiles();
             Filter();
+            AppCatalog.Refresh(Filter);   // the app list is shared with the Launcher; Filter runs again if it was rescanned
             Show();
             Apps.Activate(Handle);
             box.Focus();
-        }
-
-        void ScanApps()
-        {
-            scanningApps = true;
-            IconLoader.Request(AppCatalog.Scan, list =>
-            {
-                scanningApps = false;
-                appsScanned = DateTime.Now;
-                apps.Clear();
-                apps.AddRange(list);
-                Filter();
-            });
         }
 
         void ScanFiles()
@@ -113,6 +100,7 @@ namespace WinDock
             {
                 if (!Directory.Exists(dir)) continue;
                 string folderName = Path.GetFileName(dir.TrimEnd('\\'));
+                int taken = 0;            // each folder gets its own cap, so a full Desktop cannot hide Downloads
                 try
                 {
                     foreach (string p in Directory.EnumerateFileSystemEntries(dir))
@@ -120,7 +108,7 @@ namespace WinDock
                         string name = Path.GetFileName(p);
                         if (name.StartsWith(".", StringComparison.Ordinal) || name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
                         list.Add(new FileHit { Name = name, Path = p, Folder = folderName });
-                        if (list.Count >= MaxFiles) return list;
+                        if (++taken >= MaxFilesPerFolder) break;
                     }
                 }
                 catch (Exception ex) { Log.Write("file scan " + dir + ": " + ex.Message); }
@@ -135,7 +123,7 @@ namespace WinDock
             string q = box.Text.Trim();
             if (q.Length > 0)
             {
-                foreach (AppEntry a in Matcher.Rank(apps, x => x.Name, q))
+                foreach (AppEntry a in Matcher.Rank(AppCatalog.Cached, x => x.Name, q))
                 {
                     AppEntry app = a;
                     results.Add(new Result { Title = app.Name, Sub = "Application", Open = () => AppCatalog.OpenPath(app.Target) });
@@ -160,7 +148,8 @@ namespace WinDock
                 }
             }
             int rows = Math.Min(results.Count, MaxRows);
-            Size = new Size(PanelW, BoxH + 14 + rows * RowH + (rows > 0 ? 8 : 0));
+            int bodyH = rows > 0 ? rows * RowH + 8 : HintH;
+            Size = new Size(PanelW, BoxH + 14 + bodyH);
             Invalidate();
         }
 
@@ -201,12 +190,13 @@ namespace WinDock
             int rows = Math.Min(results.Count, MaxRows);
             if (rows == 0)
             {
+                var hint = new RectangleF(20, BoxH + 14, PanelW - 40, HintH);   // inside the window, below the box
                 if (box.Text.Trim().Length == 0)
                     Theme.DrawText(g, "Type to search apps, files and settings", subFont, Color.FromArgb(150, 150, 160),
-                        new RectangleF(20, BoxH + 2, PanelW - 40, 24), StringAlignment.Near, StringAlignment.Center);
+                        hint, StringAlignment.Near, StringAlignment.Center);
                 else
                     Theme.DrawText(g, "No results", subFont, Color.FromArgb(150, 150, 160),
-                        new RectangleF(20, BoxH + 2, PanelW - 40, 24), StringAlignment.Near, StringAlignment.Center);
+                        hint, StringAlignment.Near, StringAlignment.Center);
                 return;
             }
             for (int i = 0; i < rows; i++)
@@ -228,6 +218,16 @@ namespace WinDock
                 var rr = new RectangleF(8, BoxH + 8 + i * RowH, PanelW - 16, RowH - 4);
                 if (rr.Contains(e.Location)) { Run(results[i]); return; }
             }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                titleFont.Dispose();
+                subFont.Dispose();
+            }
+            base.Dispose(disposing);
         }
     }
 }
