@@ -9,6 +9,8 @@
 - Launcher: sort chips (A-Z, Recent, Most used) and a blurred desktop behind the grid.
 - Search: also finds files in subfolders of Desktop, Documents and Downloads, and shows icons for apps and files.
 - Setting `winkey = start` makes the Windows key open the Start menu instead of the Launcher.
+- Settings, Launcher and Search have Mac-style close, minimise and zoom buttons at the top-left, on their own row.
+  Other apps' windows are not changed.
 
 ## 0.1.0 — first public release
 

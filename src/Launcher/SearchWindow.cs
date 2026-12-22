@@ -12,7 +12,7 @@ namespace WinDock
 {
     public class SearchWindow : Form
     {
-        const int PanelW = 620, BoxH = 52, RowH = 46, MaxRows = 8, MaxFilesPerFolder = 1000, MaxDepth = 3;
+        const int PanelW = 620, TopStrip = 30, BoxH = 74, RowH = 46, MaxRows = 8, MaxFilesPerFolder = 1000, MaxDepth = 3;
         const int HintH = 26;     // room for the hint or "No results" line when there are no rows
         const int IconPx = 28, IconLeft = 12, TextLeftWithIcon = 50, TextLeft = 12;
         static readonly TimeSpan RescanAfter = TimeSpan.FromMinutes(5);
@@ -45,6 +45,8 @@ namespace WinDock
         DateTime filesScanned = DateTime.MinValue;
         bool scanningFiles;
         int selected;
+        readonly RectangleF[] lights = WindowButtons.Rects(14, 9, 1);   // close and minimise dismiss it; zoom does nothing here
+        bool lightsHot;
 
         public SearchWindow()
         {
@@ -60,7 +62,7 @@ namespace WinDock
             box.BackColor = BackColor;
             box.ForeColor = Color.White;
             box.Font = Theme.MakeFont(22f, FontStyle.Regular);
-            box.SetBounds(20, 14, PanelW - 40, BoxH - 10);
+            box.SetBounds(20, TopStrip + 6, PanelW - 40, 36);
             box.TextChanged += (s, e) => Filter();
             box.KeyDown += (s, e) => BoxKey(e);
             Controls.Add(box);
@@ -230,6 +232,7 @@ namespace WinDock
             Graphics g = e.Graphics;
             Theme.HighQuality(g);
             g.Clear(BackColor);
+            WindowButtons.Draw(g, lights, Form.ActiveForm == this, lightsHot, new[] { true, true, false }, 1);
             int rows = Math.Min(results.Count, MaxRows);
             if (rows == 0)
             {
@@ -263,10 +266,26 @@ namespace WinDock
             }
         }
 
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            bool hot = WindowButtons.Hot(lights, e.Location);
+            if (hot != lightsHot) { lightsHot = hot; Invalidate(); }
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            if (lightsHot) { lightsHot = false; Invalidate(); }
+        }
+
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
             if (e.Button != MouseButtons.Left) return;
+            int b = WindowButtons.HitTest(lights, e.Location);
+            if (b == WindowButtons.Close || b == WindowButtons.Minimize) { Hide(); return; }
+            if (b == WindowButtons.Zoom) return;
             int rows = Math.Min(results.Count, MaxRows);
             for (int i = 0; i < rows; i++)
             {

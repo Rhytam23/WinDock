@@ -35,6 +35,8 @@ namespace WinDock
         Sort sort = Sort.AZ;
         int hover = -1;
         int scroll;               // how far the grid is scrolled down, in pixels
+        readonly RectangleF[] lights = WindowButtons.Rects(16, 14, 1);   // close and minimise dismiss it; zoom does nothing here
+        bool lightsHot;
 
         public LauncherWindow()
         {
@@ -259,6 +261,8 @@ namespace WinDock
                 var empty = new RectangleF(0, TopY, ClientSize.Width, 30);
                 Theme.DrawText(g, AppCatalog.Loaded ? "No apps match" : "Loading apps...", labelFont, Color.FromArgb(150, 150, 160), empty, StringAlignment.Center, StringAlignment.Near);
             }
+            // drawn last, so scrolled tiles never cover the buttons
+            WindowButtons.Draw(g, lights, Form.ActiveForm == this, lightsHot, new[] { true, true, false }, 1);
         }
 
         int TileAt(Point p)
@@ -273,12 +277,23 @@ namespace WinDock
             base.OnMouseMove(e);
             int h = TileAt(e.Location);
             if (h != hover) { hover = h; Invalidate(); }
+            bool hot = WindowButtons.Hot(lights, e.Location);
+            if (hot != lightsHot) { lightsHot = hot; Invalidate(); }
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            if (lightsHot) { lightsHot = false; Invalidate(); }
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
             if (e.Button != MouseButtons.Left) return;
+            int b = WindowButtons.HitTest(lights, e.Location);
+            if (b == WindowButtons.Close || b == WindowButtons.Minimize) { Hide(); return; }
+            if (b == WindowButtons.Zoom) return;
             for (int c = 0; c < SortLabels.Length; c++)
             {
                 if (!ChipRect(c).Contains(e.Location)) continue;
