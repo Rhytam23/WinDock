@@ -28,6 +28,10 @@ scripts\build-release.bat
 ```
 
 The output goes to `dist\`. This only builds. Nothing is installed or run.
+Use `python tools\check_release.py` to verify the checksums, installer alias, embedded program and exact
+portable contents. This performs a static comparison against the local build. Rebuilding the application
+alone invalidates the comparison. Package again after rebuilding or changing an included file.
+Only distribute the files listed in the current SHA256SUMS.txt alongside that checksum file.
 
 ## Install a development build
 
@@ -60,10 +64,13 @@ scripts\Install.bat
 
 ## Tests
 
-- `scripts\test.bat` runs the unit tests in `tests\ConfigTests.cs` and `tests\LauncherTests.cs`. They check the settings parser, including the
-  example in [SPEC.md, section 13](SPEC.md#13-configuration-file). No packages are needed.
+- `scripts\test.bat` compiles the app sources under the test entry point. It checks settings, ranking, file traversal,
+  warning thresholds, bar layout, tool pins, hidden controls and the configuration example in [SPEC.md, section 13](SPEC.md#13-configuration-file). No packages are needed.
 - `python tools\check_repo.py` checks every link and heading in the Markdown files, the local files the website uses,
   and that the version in `src\Program.cs` has a heading in `CHANGELOG.md`. Python 3 is needed.
+
+The two scripts use `scripts/framework.bat` for the Framework, UI Automation and system WinRT metadata
+references. These ship with Windows 11. Run the scripts from a 64-bit command shell.
 
 The GitHub Actions `build` and `docs` workflows run both checks on every pull request.
 

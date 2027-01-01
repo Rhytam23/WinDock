@@ -32,7 +32,7 @@ namespace WinDock
         Account account;
 
         // hit areas (window coordinates)
-        class Hit { public RectangleF Rect; public Action Click; public string Id; }
+        class Hit { public RectangleF Rect; public Action Click; }
         readonly List<Hit> sidebarHits = new List<Hit>();
         RectangleF btnClose, btnMin, btnZoom, navBack, navFwd, searchRect;
 
@@ -331,7 +331,7 @@ namespace WinDock
             g.Clip = oldClip;
         }
 
-        class Result { public string Id, Sub; public Action Click; public RectangleF Rect; }
+        class Result { public string Id, Sub; public Action Click; }
 
         List<Result> SearchResults()
         {

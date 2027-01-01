@@ -11,6 +11,7 @@ namespace WinDock
     {
         static string StateFile { get { return Path.Combine(Config.Dir, "taskbar-hidden.txt"); } }
         public static bool IsHiddenByUs { get; private set; }
+        static int? originalState;
 
         static IntPtr Primary() { return Native.FindWindow("Shell_TrayWnd", null); }
 
@@ -46,19 +47,17 @@ namespace WinDock
                 if (!IsHiddenByUs)
                 {
                     int original;
-                    if (File.Exists(StateFile) && int.TryParse(File.ReadAllText(StateFile).Trim(), out original))
-                    {
-                        // left over from a crash: keep the real original state
-                    }
-                    else
+                    if (!File.Exists(StateFile) || !Config.TryTaskbarState(File.ReadAllText(StateFile), out original))
                     {
                         original = GetState();
                         Directory.CreateDirectory(Config.Dir);
-                        File.WriteAllText(StateFile, original.ToString());
+                        Config.WriteText(StateFile, original.ToString());
                     }
-                    if ((GetState() & Native.ABS_AUTOHIDE) == 0) SetState(Native.ABS_AUTOHIDE | Native.ABS_ALWAYSONTOP);
+                    originalState = original;
                     IsHiddenByUs = true;
                 }
+                // Explorer can restart while the saved original still belongs to this session.
+                if ((GetState() & Native.ABS_AUTOHIDE) == 0) SetState(Native.ABS_AUTOHIDE | Native.ABS_ALWAYSONTOP);
                 foreach (var h in AllTaskbars())
                     if (Native.IsWindowVisible(h)) Native.ShowWindow(h, Native.SW_HIDE);
             }
@@ -73,22 +72,42 @@ namespace WinDock
                 if (Native.IsWindowVisible(h)) Native.ShowWindow(h, Native.SW_HIDE);
         }
 
-        /// <summary>Put the taskbar back exactly as it was. Safe to call any number of times, also from /restore.</summary>
-        public static void Restore()
+        internal static int? ReadOriginal(string path, int? saved)
         {
+            if (saved.HasValue || !File.Exists(path)) return saved;
+            int state;
+            if (!Config.TryTaskbarState(File.ReadAllText(path), out state))
+                throw new InvalidDataException("Invalid taskbar recovery file: " + path);
+            return state;
+        }
+
+        /// <summary>Put the taskbar back exactly as it was. Safe to call any number of times, also from /restore.</summary>
+        public static bool Restore()
+        {
+            bool ok = true;
+            if (Primary() == IntPtr.Zero) return !IsHiddenByUs && !File.Exists(StateFile);
             try
             {
-                int original = -1;
-                if (File.Exists(StateFile))
+                int? original = ReadOriginal(StateFile, originalState);
+                if (original.HasValue)
                 {
-                    int.TryParse(File.ReadAllText(StateFile).Trim(), out original);
+                    SetState(original.Value);
+                    // Explorer controls the other flags. Only auto-hide is changed by WinDock.
+                    ok = Primary() != IntPtr.Zero &&
+                        (GetState() & Native.ABS_AUTOHIDE) == (original.Value & Native.ABS_AUTOHIDE);
                 }
-                if (original >= 0) SetState(original);
-                foreach (var h in AllTaskbars()) Native.ShowWindow(h, Native.SW_SHOWNA);
-                if (File.Exists(StateFile)) File.Delete(StateFile);
-                IsHiddenByUs = false;
             }
-            catch (Exception ex) { Log.Write("taskbar restore: " + ex.Message); }
+            catch (Exception ex) { ok = false; Log.Write("taskbar state: " + ex.Message); }
+            try
+            {
+                // Even failure to read the saved settings must not leave a hidden shell.
+                IsHiddenByUs = false;
+                foreach (var h in AllTaskbars()) Native.ShowWindow(h, Native.SW_SHOWNA);
+                if (ok && File.Exists(StateFile)) File.Delete(StateFile);
+                if (ok) originalState = null;
+            }
+            catch (Exception ex) { ok = false; Log.Write("taskbar restore: " + ex.Message); }
+            return ok;
         }
     }
 }

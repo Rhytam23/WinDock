@@ -2,12 +2,78 @@
 // Adds to the Program class in ConfigTests.cs; every method whose name starts with Test_ is run.
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using WinDock;
 
 namespace WinDock.Tests
 {
     public static partial class Program
     {
+        static void Test_SearchRetainsKeyboardSelection()
+        {
+            App.Cfg = new Config();
+            Theme.Cfg = App.Cfg;
+            using (var form = new SearchWindow())
+            {
+                const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+                var type = form.GetType();
+                var pages = new List<SettingsPage> {
+                    new SettingsPage { Title = "Beta" }, new SettingsPage { Title = "Better" }
+                };
+                type.GetField("pages", flags).SetValue(form, pages);
+                var box = (System.Windows.Forms.TextBox)type.GetField("box", flags).GetValue(form);
+                var selection = type.GetField("selected", flags);
+                box.Text = "be";
+                type.GetMethod("SelectResult", flags).Invoke(form, new object[] { 1 });
+                pages.Add(new SettingsPage { Title = "Before" });
+                type.GetMethod("Filter", flags).Invoke(form, null);
+                Equal(2, (int)selection.GetValue(form), "same selection when an earlier result arrives");
+                for (int i = 0; i < 12; i++) pages.Add(new SettingsPage { Title = "Be" + i });
+                type.GetMethod("Filter", flags).Invoke(form, null);
+                Equal(14, (int)selection.GetValue(form), "selection follows a large insertion");
+                pages.RemoveRange(3, 12);
+                type.GetMethod("Filter", flags).Invoke(form, null);
+                Equal(0, (int)type.GetField("first", flags).GetValue(form), "all visible rows fit after a shorter refresh");
+                box.Text = "bet";
+                Equal(0, (int)selection.GetValue(form), "new query resets selection");
+            }
+        }
+
+        static void Test_ResultScrolling()
+        {
+            Equal(0, SearchWindow.FirstRow(0, 7), "last visible item");
+            Equal(1, SearchWindow.FirstRow(0, 8), "ninth item");
+            Equal(13, SearchWindow.FirstRow(0, 20), "jump ahead");
+            Equal(2, SearchWindow.FirstRow(10, 2), "scroll backwards");
+        }
+
+        static void Test_LauncherViews()
+        {
+            Equal("Games", LauncherWindow.Category("Chess"), "game");
+            Equal("Utilities", LauncherWindow.Category("Calculator"), "utility");
+            Equal("Productivity", LauncherWindow.Category("Notes"), "productivity");
+            Equal("Creativity", LauncherWindow.Category("Paint"), "drawing");
+            Equal("Other", LauncherWindow.Category("Unclassified"), "fallback");
+            var a = new AppEntry { Name = "A" };
+            var b = new AppEntry { Name = "B", Uses = 4, Installed = new System.DateTime(2026, 1, 1) };
+            Check(LauncherWindow.CompareApps(a, b, 0) < 0, "alphabetical order");
+            Check(LauncherWindow.CompareApps(a, b, 1) > 0, "most used first");
+            Check(LauncherWindow.CompareApps(a, b, 2) > 0, "known installation dates first");
+        }
+
+        static void Test_SearchVisibility()
+        {
+            Check(!UserFiles.LocalRoot(@"\\server\share"), "skip network paths without probing them");
+            Check(!UserFiles.LocalRoot("//server/share"), "skip alternate network paths");
+            Check(!UserFiles.Visible(".private", 0), "ignore dot entries");
+            Check(!UserFiles.Visible("system", System.IO.FileAttributes.System), "ignore system files");
+            Check(!UserFiles.Visible("hidden", System.IO.FileAttributes.Hidden), "ignore hidden files");
+            Check(UserFiles.Visible("folder", System.IO.FileAttributes.Directory), "show ordinary folders");
+            var scan = UserFiles.Scan(new[] { "src" }, 500);
+            Check(scan.Contains(System.IO.Path.GetFullPath(@"src\Launcher\Matcher.cs")), "scan subfolders");
+            Equal(2, UserFiles.Scan(new[] { "src", "tests" }, 1).Count, "each root has its own cap");
+        }
+
         static void Test_TypingNoteFindsNotepadFirst()
         {
             var apps = new List<string> { "Calculator", "Notes", "Microsoft Edge", "Notepad" };

@@ -51,10 +51,17 @@ Each section below ends with **acceptance checks**: things a tester can do to co
 - **Install** (`Install.bat`, double-clicked from File Explorer): copies the app to `%LOCALAPPDATA%\WinDock`,
   creates a Start Menu shortcut, starts WinDock. Option: start at login (on by default, toggle in Settings).
 - **Uninstall** (`Uninstall.bat`): stops WinDock, restores the taskbar, removes autostart and the shortcut and the
-  install folder. User settings in `%APPDATA%\WinDock` are kept unless the user deletes them.
+  empty install folder. User settings in `%APPDATA%\WinDock` are kept unless the user deletes them.
 - **Single instance**: starting it again while running does nothing harmful (focuses Settings or is ignored).
 - **Quit** from the System menu or Settings. Quitting restores the taskbar and undoes window changes.
-- `WinDock.exe /restore` restores the taskbar and exits.
+- `WinDock.exe /restore` asks any running dock to quit first, restores the taskbar and releases both
+  reserved screen edges. It reports failure if the dock cannot quit or the original auto-hide flag cannot
+  be restored. A failed restoration retains the recovery file for retry. The running dock also remembers
+  the original flags in memory. After a crash, a damaged recovery file is reported as a failure.
+- Setup stages the new executable before replacing an older one. Installation and removal stop if a
+  running copy fails to quit. Removal deletes the installed executable and removes its directory only when
+  empty. Settings and unrelated files are retained. Setup stops before replacing an unrelated Start
+  Menu shortcut with the same name. Removal preserves shortcuts with other targets or custom arguments.
 
 Acceptance: install from Explorer → dock and menu bar appear within 3 s; quit → Windows taskbar is back; kill the
 process in Task Manager → `/restore` brings the taskbar back.
@@ -85,6 +92,8 @@ process in Task Manager → `/restore` brings the taskbar back.
 - **Trash**: shows empty/full state; click opens the Recycle Bin; right-click → Empty Trash (with confirmation).
 - **Folders** in the dock open a stack (see 2.4).
 - **Website pins** open in the default browser and show the site's icon (fetched once, cached).
+  Settings → Icons or Dock disables cached and new website icons. New pins must be HTTP or HTTPS without
+  credentials. Icon requests stay on the original site, skip redirects and cap responses at 1 MiB.
 - **Web apps** installed from Chrome / Edge / Brave ("Install as app") count as their own apps in the dock.
 - Clicking a dock item while the Launcher or Overview is open closes it first.
 
@@ -115,9 +124,20 @@ an icon to the right → order is saved after restart; drop a .txt on Notepad �
 
 ## 3. Menu bar
 
+**Current implementation.** A top appbar reserves space on the primary display. Right-click it for settings.
+The right side has a clock, Panel, Search, battery where available, Sound and Tray by default. Optional items
+include Wi-Fi, Bluetooth, Alerts, Screenshot, Record, account name, CPU, RAM and combined network throughput.
+Settings can hide or reorder each. Items that do not fit are omitted. Tray queries available shell
+accessibility actions on demand. It cannot reproduce every tray icon or context menu. Alerts opens system settings.
+Application commands depend on the foreground app's keyboard shortcuts. Check for updates opens the release
+page in the default browser after confirmation. General can compare a selected release filename against the
+installed version offline. It never executes or validates the downloaded file.
+
+**Target behaviour**
+
 - A thin translucent bar across the top of the primary screen; the work area starts below it (maximised windows
   don't cover it).
-- **Left:** System menu (Windows logo), then the **name of the app in front** in bold, then app menus:
+- **Left:** System menu (WinDock mark), then the **name of the app in front** in bold, then app menus:
   File, Edit, View, Window, Help — each with working, generic actions (e.g. Edit → Undo, Cut, Copy, Paste,
   Select All sent to the front app; Window → Minimise, Zoom, Bring All to Front; File → Close Window).
 - **Right (each can be turned on/off and reordered):** CPU %, RAM %, network speed, tray icons, Bluetooth, volume,
@@ -125,7 +145,7 @@ an icon to the right → order is saved after restart; drop a .txt on Notepad �
   picture, date and time.
 - Clicking an item opens its small panel or the related Windows setting.
 
-### 3.1 System menu (Windows logo)
+### 3.1 System menu (WinDock mark)
 In this order, like the macOS Apple menu:
 - About This PC
 - System Settings… · Microsoft Store…
@@ -149,7 +169,7 @@ selection; Shut Down… asks before doing anything.
 ## 4. Launcher (all apps)
 
 - Opens full screen over a blurred desktop: a grid of every installed app (Start Menu shortcuts + Store apps),
-  with a search field at the top showing the **Windows logo** and the placeholder "Applications".
+  with a search field at the top showing the heading "Applications".
 - Typing filters the grid instantly. Enter opens the first result. Esc or clicking empty space closes it.
 - Category chips (All, Productivity, Creativity, Utilities, Games, …) filter the grid; a sort button switches
   between A–Z, most used and recently installed.
@@ -160,11 +180,12 @@ selection; Shut Down… asks before doing anything.
 Acceptance: tap Win → Launcher opens; type "note" → Notepad is first; Enter → Notepad starts and the Launcher
 closes; Win+E still opens Explorer.
 
-Built so far: the apps from the shell's "All apps" list (Store apps and desktop apps) plus Start Menu shortcuts, the
-filter, Enter, Esc, click, the Windows-key tap, `Win+Shift+A`, the `winkey = start` setting and a scrolling grid.
-The Windows-key choice is on the Launcher settings page. The shortcuts `Win+Space` and `Win+Shift+A` are fixed for
-now; `hotkey-search` and `hotkey-launcher` in the settings file are not read yet. Not built yet: categories, sort
-modes, drag to dock, app folders and blur.
+Current behaviour includes installed apps, tool shortcuts, a category picker with name-based matching, and
+sorting by name, local Launcher usage or installation date. When the shell has no date, shortcut creation time
+is used where available. Undated apps sort last. Typing ranks by text relevance. Drag one app onto another to
+make a folder, or onto a folder to join it. Right-click a grouped app to remove it. Drag to the dock or its
+drop area to pin. Folder membership and usage counts are local. The optional blurred background is a reduced
+in-memory desktop snapshot discarded on dismissal. Win+Shift+A is fixed. Win+Space can be disabled.
 
 ---
 
@@ -172,14 +193,28 @@ modes, drag to dock, app folders and blur.
 
 - `Win+Space` opens a centred search box (same look as the Launcher's search). It finds apps first, then files
   from the user's folders, then settings pages. Arrow keys move, Enter opens, Esc closes.
-- `Win+Space` must not switch the keyboard language while WinDock runs.
+- By default, `Win+Space` opens Search without switching keyboard language. Turn it off in Launcher
+  settings or set `search-shortcut = off` to pass that shortcut through to the system.
 
-Built so far: apps (Start Menu), files in Desktop, Documents and Downloads (top level only, refreshed every five
-minutes), and settings pages. Not built yet: subfolders and file icons in results.
+The file scan uses the user's configured Desktop, Documents and Downloads folders and local subfolders.
+Search refreshes on opening after five minutes. It lists at most 3,000 entries per root, skips hidden, offline,
+system and dot entries, skips UNC and mapped network roots and does not traverse child junctions.
+When a scan finishes, Search keeps the result selected with the keyboard or wheel if it still exists.
+Changing the query selects the first result. Scroll or use the arrow keys
+past the first eight results. A selected file shows the shell thumbnail when space and a provider are available,
+otherwise the shell icon. Launcher and Search include shortcuts for the tools listed in the roadmap. Media,
+images and documents open in the associated app. Some shortcuts require an installed handler.
 
 ---
 
 ## 6. Overview (all windows)
+
+**Current implementation.** Win+Tab and the Overview dock item are independently switchable. The optional Alt+Tab
+switcher uses the same live thumbnails. Hold Alt to cycle, Shift reverses the direction, releasing Alt selects
+and Esc cancels. A separate opt-in setting registers Ctrl+Alt+Shift+Page Up and Page Down to open and dismiss
+Overview. Assign them in system touchpad settings. WinDock does not directly read touchpad contacts.
+
+**Target behaviour**
 
 - Opens with `Win+Tab` (replacing Task View), a dock icon, or a 4/5-finger swipe up on a precision touchpad
   (swipe down closes).
@@ -189,6 +224,15 @@ minutes), and settings pages. Not built yet: subfolders and file icons in result
 ---
 
 ## 7. Pill (top-centre status pill)
+
+**Current implementation.** Power changes and battery warnings are local. At a skipped threshold, show the most
+urgent applicable warning once. Warnings can appear with the Pill disabled or during fullscreen playback.
+Hover for media controls, date, battery and recent local status. Active media metadata and artwork depend on
+the system media session. Clipboard preview is opt-in. Only the latest five short text entries (up to 4,096
+characters each) are kept in memory. Clear, disable or lock the session to discard them. The unpackaged app
+does not request access to other apps' notification contents.
+
+**Target behaviour**
 
 - A small black pill at the top centre of the screen, over the menu bar. It springs open for:
   - **Notifications**: new Windows notifications (app icon, title, text) for a few seconds.
@@ -208,6 +252,13 @@ Acceptance: unplug the charger at 31% and wait → warning appears at 30% with s
 
 ## 8. Quick Panel
 
+**Current implementation.** The panel opens system settings for connectivity, display, dark mode, battery and focus.
+Volume uses the default playback device. Brightness is available on supported displays. Transport, recording,
+snipping, projection and casting use system commands. Edit tiles to remove, restore, resize or reorder them.
+The two sliders stay fixed. Recording support depends on the foreground app and system capture settings.
+
+**Target behaviour**
+
 - Opened from the menu bar. Tiles: Wi-Fi, Bluetooth, Do Not Disturb / Focus, Night light, Airplane mode,
   Battery saver, dark mode, screen brightness slider, volume slider, now playing, screenshot, screen recording,
   project/cast. Each tile uses the real Windows setting.
@@ -221,10 +272,12 @@ The core "Mac look". WinDock draws **red / yellow / green buttons at the top-lef
 hides the Windows minimise / maximise / close buttons. It only draws *over* other apps; it never injects code
 into them.
 
-**Built so far:** WinDock's own windows (Settings, Launcher and Search) draw the three circles at the top-left, on
-their own row, with the rest of their top bar below. Close and minimise dismiss the Launcher and Search, and zoom
-does nothing there. Sections 9.1 to 9.3 below (other apps' windows) are not built, and they are under review: a
-drawn bar over another app's window cannot move that app's own buttons cleanly.
+**Current implementation.** WinDock draws its own buttons on Settings, Files, Launcher and Search.
+On Launcher and Search, close and minimise dismiss the window and zoom is disabled. Enable companion buttons
+for other apps through Settings → Window Buttons. A title row appears if there is space above an eligible
+window, otherwise the circles sit at the top left. Elevated, topmost, tool, owned, dialog and fullscreen
+windows are excluded. Native controls and window geometry stay intact. The advanced replacement behaviour
+below remains under review, including native-button masking and moving custom title bars.
 
 ### 9.1 Behaviour of the buttons
 - 12 px circles (at 100% scaling) 8 px apart, 13 px from the left edge, vertically centred in the title area.
@@ -274,6 +327,13 @@ never show through a window in front.
 
 ## 10. Files (file browser)
 
+**Current implementation.** Open Files from Launcher, Settings or WinDock.exe --files [folder]. Set files = on to
+use it for the default file manager pin. Additional launches reuse the Files process. Ctrl+N creates another
+window. Closing the last Files window exits it. Press F5 to refresh. Shell thumbnails load for up to 512
+results in the current view. File moves, copying and recycling use shell dialogs.
+
+**Target behaviour**
+
 A Mac-style file browser that the dock's file-manager icon opens (option: open File Explorer instead).
 
 - Own window chrome: circles, back/forward, folder title, icon/list view toggle, search field.
@@ -292,6 +352,9 @@ A Mac-style file browser that the dock's file-manager icon opens (option: open F
 ---
 
 ## 11. Settings window
+
+The current Icons page controls website icons and reloads dock icons. Custom packs and online lookup
+described in the target design below are outside this build.
 
 ### 11.1 Look and layout
 
@@ -410,8 +473,18 @@ A dark (or light, following the theme) window in the style of the macOS "System 
 
 ## 13. Configuration file
 
-`%APPDATA%\WinDock\windock.txt`, UTF-8, one entry per line, `#` starts a comment. Changes apply after restart (or
-live where noted). Unknown lines are ignored.
+`%APPDATA%\WinDock\windock.txt`, UTF-8, one entry per line. An unquoted `#` at the beginning of a line or
+after whitespace starts a comment. For literal comment characters or separators, quote both pin fields,
+as in `"Tax #1" | "C:\Work\Tax #1.pdf"`, or quote the target alone for an unnamed pin. Double a literal
+quotation mark inside a quoted field. Duplicate pins move independently. The initial Downloads pin follows
+the configured Downloads folder. Changes apply after restart (or live where noted). Manually changing
+hide-taskbar applies live. Unknown lines are ignored.
+
+Additional switches use on/off. menu-bar, pill, pill-media, battery-warnings, launcher-blur, overview and
+dock-overview default to on. files, switcher, gesture-shortcuts, windowbuttons and clipboard-preview default
+to off. launcher-sort is 0 for alphabetical, 1 for most used and 2 for recent. bar-order is a comma-separated
+list of status item names from right to left. Each bar item also has a bar- switch with its lowercase name.
+Local Launcher groups, use counts and Quick Panel layout are stored in dockstate.txt.
 
 ```
 # Dock items, in order
@@ -436,8 +509,10 @@ hotkey-launcher = Win+Shift+A
 icon-lookup-key = YOUR_KEY                # optional online icon lookup
 ```
 
-Other state (Launcher order, Quick Panel layout, icon choices) lives in separate files in the same folder and is
-created by WinDock itself.
+Backups use single-volume ZIP32 and include only windock.txt and optional dockstate.txt. Restore verifies
+each selected entry's CRC-32 and UTF-8 before replacing settings, rejects duplicates and files over 8 MiB,
+and rolls back earlier writes on failure.
+Session recovery files and unrelated archive entries are excluded. Existing backups survive failed writes.
 
 ---
 

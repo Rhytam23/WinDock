@@ -7,7 +7,7 @@ using System.IO;
 
 namespace WinDock
 {
-    public enum DockKind { App, Folder, File, Website, Launcher, Trash, Divider, MinWindow }
+    public enum DockKind { App, Folder, File, Website, Launcher, Overview, Trash, Divider, MinWindow }
 
     public class DockItem
     {
@@ -186,7 +186,7 @@ namespace WinDock
             try
             {
                 Native.AllowSetForegroundWindow(-1);
-                if (Target == null) return;
+                if (Target == null || Tools.Run(Target)) return;
                 if (Target.StartsWith("shell:", StringComparison.OrdinalIgnoreCase))
                     Process.Start(new ProcessStartInfo("explorer.exe", "\"" + Target + "\"") { UseShellExecute = true });
                 else

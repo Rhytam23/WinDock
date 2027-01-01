@@ -44,6 +44,7 @@ namespace WinDock.Tests
             return o.ToString();
         }
 
+        [STAThread]
         public static int Main()
         {
             var tests = typeof(Program).GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
@@ -76,6 +77,22 @@ namespace WinDock.Tests
 
         // ---- settings ----
 
+        static void Test_TaskbarState()
+        {
+            int state;
+            foreach (var text in new[] { "", "garbage", "-1", "4", "99999999999" })
+                Check(!Config.TryTaskbarState(text, out state), "reject invalid taskbar state " + text);
+            for (int i = 0; i < 4; i++)
+                Check(Config.TryTaskbarState(" " + i + "\r\n", out state) && state == i, "restore flags " + i);
+        }
+
+        static void Test_DuplicateSliderSetting()
+        {
+            var cfg = Parse("dock-size = 32\ndock-size = 64");
+            cfg.SetIntQuiet("dock-size", 50);
+            Equal(50, cfg.GetInt("dock-size", 48, 24, 128), "slider updates the effective value");
+        }
+
         static void Test_SpacedKeysAreKept()
         {
             var c = Parse("windowbuttons exclude = chrome.exe\nwindowbuttons exclude = firefox.exe");
@@ -86,6 +103,19 @@ namespace WinDock.Tests
         {
             var c = Parse("dock size = 40\ndock size = 60");
             Equal("60", c.Get("dock size", null), "a repeated single key uses its last value");
+        }
+
+        static void Test_QuotedPins()
+        {
+            foreach (string label in new[] { null, "#1", "Work #2", "Two | Three", "A \"quote\" #3", "X = Y" })
+            {
+                var pin = new PinEntry(label, @"C:\Work\Tax #1.pdf", true);
+                var saved = Parse("---\n" + pin.ToLine() + "  # comment").Pins.Single();
+                Equal(label, saved.Label, "quoted label");
+                Equal(pin.Target, saved.Target, "filename with a literal hash");
+                Check(saved.RightSide, "quoted pin remains on the right");
+            }
+            Equal(@"C:\Work\Tax.pdf", Parse(@"C:\Work\Tax.pdf  # note").Pins.Single().Target, "legacy pin comment");
         }
 
         static void Test_CommentsAreIgnored()

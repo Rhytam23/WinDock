@@ -28,13 +28,28 @@ namespace WinDock
 
         public string ToLine()
         {
-            if (string.IsNullOrEmpty(Label)) return Target;
-            return Label + " | " + Target;
+            // Quote the entire pin when a field could be mistaken for syntax.
+            string line = string.IsNullOrEmpty(Label) ? Target : Label + " | " + Target;
+            if (Regex.IsMatch(line, @"(^|\s)#") || line.StartsWith("\"") ||
+                Target.Contains("|") || (!string.IsNullOrEmpty(Label) && Label.IndexOfAny(new[] { '|', '=' }) >= 0))
+                return (string.IsNullOrEmpty(Label) ? "" : Quote(Label) + " | ") + Quote(Target);
+            return line;
+        }
+
+        static string Quote(string value)
+        {
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
         }
     }
 
     public class Config
     {
+        // ABS_AUTOHIDE and ABS_ALWAYSONTOP are the only saved taskbar flags.
+        internal static bool TryTaskbarState(string text, out int state)
+        {
+            return int.TryParse(text, out state) && state >= 0 && state <= 3;
+        }
+
         public static string Dir
         {
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WinDock"); }
@@ -80,12 +95,23 @@ namespace WinDock
             return c;
         }
 
+        static readonly Regex QuotedPin = new Regex(
+            "^\\s*(?:\"((?:[^\"]|\"\")*)\"\\s*\\|\\s*)?\"((?:[^\"]|\"\")*)\"\\s*(?:#.*)?$");
+
         public void Parse(string text)
         {
             Pins.Clear(); values.Clear(); unknownLines.Clear();
             bool right = false;
             foreach (string raw in text.Replace("\r", "").Split('\n'))
             {
+                var quoted = QuotedPin.Match(raw);
+                if (quoted.Success)
+                {
+                    string name = quoted.Groups[1].Success ? quoted.Groups[1].Value.Replace("\"\"", "\"") : null;
+                    string path = quoted.Groups[2].Value.Replace("\"\"", "\"");
+                    if (path.Length > 0) Pins.Add(new PinEntry(name, path, right));
+                    continue;
+                }
                 string line = StripComment(raw).Trim();
                 if (line.Length == 0) continue;
                 if (line == "---") { right = true; continue; }
@@ -152,8 +178,7 @@ namespace WinDock
             Pins.Add(new PinEntry("Calculator", @"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", false));
             Pins.Add(new PinEntry("Terminal", @"shell:AppsFolder\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", false));
             Pins.Add(new PinEntry("Settings", @"ms-settings:", false));
-            string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-            Pins.Add(new PinEntry("Downloads", downloads, true));
+            Pins.Add(new PinEntry("Downloads", UserFiles.Downloads(), true));
             Pins.Add(new PinEntry("Documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), true));
         }
 
@@ -199,7 +224,7 @@ namespace WinDock
         /// <summary>Change a value without writing the file yet (sliders being dragged); call Save() afterwards.</summary>
         public void SetQuiet(string key, string value)
         {
-            int idx = values.FindIndex(kv => kv.Key == key);
+            int idx = values.FindLastIndex(kv => kv.Key == key);
             var kvp = new KeyValuePair<string, string>(key, value);
             if (idx >= 0) values[idx] = kvp; else values.Add(kvp);
         }
@@ -208,6 +233,18 @@ namespace WinDock
         public void SetInt(string key, int v) { Set(key, v.ToString()); }
 
         public void NotifyChanged() { if (Changed != null) Changed(); }
+
+        // Atomically swap a complete file into place. Different processes must not share a temp name.
+        internal static void WriteText(string path, string text)
+        {
+            string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(tmp, text, new UTF8Encoding(false));
+                if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
+            }
+            finally { if (File.Exists(tmp)) File.Delete(tmp); }
+        }
 
         // ---- saving ----
         public void Save()
@@ -240,10 +277,8 @@ namespace WinDock
                     foreach (var l in unknownLines) sb.AppendLine(l);
                 }
                 string text = sb.ToString();
+                WriteText(FilePath, text);
                 LastSavedText = text;
-                string tmp = FilePath + ".tmp";
-                File.WriteAllText(tmp, text, new UTF8Encoding(false));
-                if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null); else File.Move(tmp, FilePath);
             }
             catch (Exception ex) { Log.Write("config save: " + ex.Message); }
         }
@@ -284,9 +319,9 @@ namespace WinDock
             try
             {
                 Directory.CreateDirectory(Config.Dir);
-                File.WriteAllLines(Config.StatePath, map.Select(kv => kv.Key + "\t" + kv.Value).ToArray(), new UTF8Encoding(false));
+                Config.WriteText(Config.StatePath, string.Join(Environment.NewLine, map.Select(kv => kv.Key + "\t" + kv.Value)));
             }
-            catch { }
+            catch (Exception ex) { Log.Write("saving dock state: " + ex.Message); }
         }
     }
 

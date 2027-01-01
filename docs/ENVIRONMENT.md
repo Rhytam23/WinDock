@@ -7,7 +7,7 @@ architecture see [ARCHITECTURE.md](../ARCHITECTURE.md).
 
 | Requirement | Value |
 |---|---|
-| Operating system | Windows 11 (tested). Windows 10 may work but is not tested. |
+| Operating system | Windows 11 x64. Live acceptance testing is required for each release. |
 | Framework | .NET Framework 4.x, which is part of Windows. Nothing else to install. |
 | Account | A standard user account. No administrator rights are needed or used. |
 | Display | WinDock docks to the main display. Per-monitor DPI scaling is supported. |
@@ -30,7 +30,7 @@ user's profile even when it has been moved.
 
 ## What WinDock changes on the computer
 
-While it runs, WinDock hides the Windows taskbar and reserves space at the bottom of the screen for the dock. When
+While running, WinDock can hide the taskbar and reserve space for the dock and top menu bar. When
 it quits, or after `WinDock.exe /restore`, it puts both back. Its autostart entry is in
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, and its Installed-apps entry is in
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\WinDock`. Both are removed on uninstall.
@@ -42,7 +42,7 @@ it quits, or after `WinDock.exe /restore`, it puts both back. Its autostart entr
 - `scripts\build.bat` finds the C# compiler (`csc.exe`) under `%WINDIR%\Microsoft.NET\Framework64` or
   `Framework`. If neither exists, it stops with a message.
 - `scripts\build-release.bat` reads the version from the built `WinDock.exe` and uses PowerShell to make the checksums
-  and the zip file.
+  and the zip file. The portable README comes from [PORTABLE.md](PORTABLE.md).
 - No environment variables need to be set. No secrets are needed to build or test.
 
 ## Continuous integration

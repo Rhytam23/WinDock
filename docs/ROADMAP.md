@@ -13,38 +13,41 @@ The behaviour of each part is described in [SPEC.md](../SPEC.md).
 
 ## V1: the 10 parts
 
-- [ ] 1. Menu bar, with a System menu and app menus
-- [ ] 2. Launcher (all apps)
-  - [x] Installed apps (Store and desktop), filter box, scrolling grid, Enter / Esc / click, `Win+Shift+A`, Windows-key tap, `winkey = start` toggle
-  - [ ] Categories, sort modes, dragging apps to the dock, app folders, background blur
-- [ ] 3. Search
-  - [x] Apps, files in Desktop / Documents / Downloads, settings pages, `Win+Space`, arrow keys
-  - [ ] Files in subfolders, search-result icons, file previews
-- [ ] 4. Overview (all windows)
-- [ ] 5. Pill (top-centre status pill)
-- [ ] 6. Quick Panel
-- [ ] 7. Window buttons on every window
-  - [x] WinDock's own windows (Settings, Launcher, Search): buttons at the top-left, on their own row
-  - [ ] Other apps' windows: under review, a drawn bar cannot move their own buttons cleanly
-- [ ] 8. Files (file browser)
-- [ ] 9. Window switcher (Alt+Tab style, drawn by WinDock, with live thumbnails)
-- [ ] 10. Update check (manual, opt-in; no background network calls)
+A checked item has an implementation on this branch. Live desktop acceptance checks in
+[TESTING.md](../TESTING.md) are still required before release.
+
+- [ ] 1. Menu bar. System and application menus, status ordering, resource readouts and accessible tray actions are implemented.
+  Full tray icon mirroring and arbitrary third-party context menus remain open.
+- [x] 2. Launcher. Categories, three sort modes, drag-to-pin, folders and optional blur. Category and installation-date data are approximate.
+- [x] 3. Search. Apps, local subfolders, settings, result icons, selection previews and scrolling.
+- [x] 4. Overview. Live thumbnails with keyboard and pointer selection.
+- [ ] 5. Pill. Battery alerts, power, current media, controls and opt-in clipboard previews are implemented.
+  Cross-app notification delivery still needs package identity, notification listener capability and explicit user consent.
+- [x] 6. Quick Panel. Editable tiles, device sliders where supported and links to system settings.
+- [ ] 7. Window buttons. Window controls on WinDock and optional companion buttons for eligible app windows.
+  Hiding native buttons and moving custom title bars remain under review.
+- [x] 8. Files. Independent browser process with shell file operations.
+- [x] 9. Window switcher. Optional Alt+Tab with live thumbnails.
+- [x] 10. Manual update check. Opens the releases page after confirmation or compares a local release filename. No polling or automatic installation.
 
 ## V1: built-in tools
 
 Each tool starts as a shortcut to the Windows tool that already does the job. WinDock builds its own version
-only where it adds something the Windows tool does not.
+only where it adds something the Windows tool does not. These entries use the installed application or system
+handler. Task Manager supplies Activity Monitor and Force Quit. Optional apps such as reminders and contacts
+need a compatible handler on the user's PC.
 
-- [ ] Activity monitor: a list of running apps with CPU and memory use
-- [ ] Force quit: pick an app from the list and end it
-- [ ] Settings: a shortcut in the Launcher to the WinDock Settings window and to the Windows Settings app
-- [ ] Calculator, calendar, clock, contacts, reminders, notes and text editor: open from the Launcher
-- [ ] Image and PDF viewer, photo viewer: open from Files and Search
-- [ ] Music and video player: open from the Launcher
-- [ ] Screenshot: opens the Windows snipping tool
-- [ ] Terminal: opens the Windows terminal
-- [ ] Backup: opens the Windows backup settings
+- [x] Activity monitor: a list of running apps with CPU and memory use
+- [x] Force quit: pick an app from the list and end it
+- [x] Settings: a shortcut in the Launcher to the WinDock Settings window and to the Windows Settings app
+- [x] Calculator, calendar, clock, contacts, reminders, notes and text editor: open from the Launcher
+- [x] Image and PDF viewer, photo viewer: open from Files and Search
+- [x] Music and video player: open from the Launcher
+- [x] Screenshot: opens the Windows snipping tool
+- [x] Terminal: opens the Windows terminal
+- [x] Backup: opens the Windows backup settings
 
 ## After V1
 
-- Touchpad gestures. Not every Windows PC has a touchpad, so this is left until V1 is complete.
+- Direct touchpad gestures depend on hardware. The current bridge lets users map system gestures to Overview
+  shortcuts in Settings → Gestures. WinDock does not change the device mappings itself.

@@ -35,6 +35,16 @@ namespace WinDock
         /// <summary>Icon (or thumbnail) of a file, folder, exe or shell:AppsFolder item at the given pixel size.</summary>
         public static Bitmap GetImage(string target, int size, bool iconOnly)
         {
+            if (target != null && target.StartsWith("windock:"))
+            {
+                var tile = new Bitmap(size, size);
+                using (var g = Graphics.FromImage(tile))
+                {
+                    Theme.HighQuality(g);
+                    Glyphs.WinDockLogo(g, new RectangleF(0, 0, size, size));
+                }
+                return tile;
+            }
             IShellItem item = null;
             try
             {
@@ -215,16 +225,47 @@ namespace WinDock
         }
     }
 
-    /// <summary>Website icons: fetched once over HTTPS (only when the user pins a website) and cached on disk.</summary>
+    /// <summary>Website icons: fetched from the pinned origin (only when the user pins a website) and cached on disk.</summary>
     public static class SiteIcons
     {
         static readonly HashSet<string> inFlight = new HashSet<string>();
 
-        static string CachePath(string host) { return Path.Combine(Config.CacheDir, "sites", host + ".png"); }
+        static string CachePath(string host) { return Path.Combine(Config.CacheDir, "sites", host.Replace(':', '_') + ".png"); }
+
+        const int MaxDownload = 1024 * 1024;
+        internal static Bitmap ReadIcon(Stream source, bool ico)
+        {
+            using (var data = new MemoryStream())
+            {
+                byte[] block = new byte[8192];
+                int count;
+                while ((count = source.Read(block, 0, block.Length)) != 0)
+                {
+                    if (data.Length + count > MaxDownload) return null;
+                    data.Write(block, 0, count);
+                }
+                if (data.Length < 64) return null;
+                data.Position = 0;
+                if (ico)
+                {
+                    try { using (var icon = new Icon(data, 256, 256)) return icon.ToBitmap(); }
+                    catch (ArgumentException) { data.Position = 0; }
+                }
+                using (var image = Image.FromStream(data, false, false))
+                {
+                    if (image.Width < 8 || image.Height < 8 || image.Width > 1024 || image.Height > 1024) return null;
+                    return new Bitmap(image);
+                }
+            }
+        }
 
         public static string Host(string url)
         {
-            try { return new Uri(url).Host.ToLowerInvariant(); } catch { return null; }
+            Uri uri;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out uri) ||
+                (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) ||
+                uri.UserInfo.Length != 0 || uri.Host.Length == 0) return null;
+            return uri.Host.ToLowerInvariant();
         }
 
         public static Bitmap Cached(string url)
@@ -233,7 +274,7 @@ namespace WinDock
             if (host == null) return null;
             string p = CachePath(host);
             if (!File.Exists(p)) return null;
-            try { using (var fs = File.OpenRead(p)) using (var img = Image.FromStream(fs)) return new Bitmap(img); }
+            try { using (var fs = File.OpenRead(p)) return ReadIcon(fs, false); }
             catch { return null; }
         }
 
@@ -250,29 +291,20 @@ namespace WinDock
                 try
                 {
                     ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                    string scheme = url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ? "http" : "https";
+                    var site = new Uri(url);
                     foreach (var path in new[] { "/apple-touch-icon.png", "/favicon.ico" })
                     {
                         try
                         {
-                            var req = (HttpWebRequest)WebRequest.Create(scheme + "://" + host + path);
-                            req.Timeout = 6000; req.UserAgent = "WinDock";
+                            var req = (HttpWebRequest)WebRequest.Create(new Uri(site, path));
+                            req.AllowAutoRedirect = false;
+                            req.Timeout = req.ReadWriteTimeout = 6000;
+                            req.UserAgent = "WinDock";
                             using (var resp = (HttpWebResponse)req.GetResponse())
-                            using (var s = resp.GetResponseStream())
                             {
-                                var ms = new MemoryStream();
-                                s.CopyTo(ms);
-                                if (ms.Length < 64) continue;
-                                ms.Position = 0;
-                                Bitmap bmp = null;
-                                if (path.EndsWith(".ico"))
-                                {
-                                    try { using (var ico = new Icon(ms, 256, 256)) bmp = ico.ToBitmap(); } catch { ms.Position = 0; }
-                                }
-                                if (bmp == null) using (var img = Image.FromStream(ms)) bmp = new Bitmap(img);
-                                if (bmp.Width < 8) { bmp.Dispose(); continue; }
-                                result = bmp;
-                                break;
+                                if (resp.StatusCode != HttpStatusCode.OK || resp.ContentLength > MaxDownload) continue;
+                                using (var stream = resp.GetResponseStream()) result = ReadIcon(stream, path.EndsWith(".ico"));
+                                if (result != null) break;
                             }
                         }
                         catch { }

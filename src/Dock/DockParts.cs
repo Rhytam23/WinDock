@@ -46,20 +46,28 @@ namespace WinDock
                 pFrom = string.Join("\0", files) + "\0\0",
                 fFlags = (ushort)(Native.FOF_ALLOWUNDO | Native.FOF_WANTNUKEWARNING)
             };
-            Native.SHFileOperation(ref op);
+            Perform(ref op);
         }
 
-        public static void CopyOrMove(string[] files, string folder, IntPtr owner)
+        public static void CopyOrMove(string[] files, string folder, IntPtr owner, bool? move = null)
         {
             bool sameDrive = files.Length > 0 && string.Equals(Path.GetPathRoot(files[0]), Path.GetPathRoot(folder), StringComparison.OrdinalIgnoreCase);
             var op = new SHFILEOPSTRUCT
             {
-                hwnd = owner, wFunc = sameDrive ? 1u : 2u, // FO_MOVE : FO_COPY
+                hwnd = owner, wFunc = (move ?? sameDrive) ? 1u : 2u, // FO_MOVE : FO_COPY
                 pFrom = string.Join("\0", files) + "\0\0",
                 pTo = folder + "\0\0",
                 fFlags = (ushort)Native.FOF_ALLOWUNDO
             };
-            Native.SHFileOperation(ref op);
+            Perform(ref op);
+        }
+
+        static void Perform(ref SHFILEOPSTRUCT operation)
+        {
+            int code = Native.SHFileOperation(ref operation);
+            if (code != 0 && !operation.fAnyOperationsAborted)
+                MessageBox.Show("The shell could not complete the file operation (code " + code + "). Check the files and folder permissions.",
+                    "WinDock", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         /// <summary>Empty the Recycle Bin. Windows shows its own confirmation first.</summary>

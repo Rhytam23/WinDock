@@ -26,10 +26,23 @@ namespace WinDock
             if (sw == "install" || sw == "uninstall" || sw == "restore" || sw == "quit") AttachConsole(-1);
             switch (sw)
             {
+                case "restart":
+                    // Wait for the old instance to finish restoring both work-area reservations.
+                    int previous;
+                    if (args.Length != 2 || !int.TryParse(args[1], out previous) || previous <= 0) return 1;
+                    try
+                    {
+                        using (var process = Process.GetProcessById(previous))
+                            if (!process.WaitForExit(10000)) return 1;
+                    }
+                    catch (ArgumentException) { } // already exited
+                    break;
+                case "files": return FilesWindow.Run(args.Length > 1 ? args[1] : null);
                 case "restore":
-                    Taskbar.Restore();
+                    if (!QuitRunning(8000)) return 1;
+                    bool restored = Taskbar.Restore();
                     DockWindow.RemoveStaleAppBar();
-                    return 0;
+                    return restored ? 0 : 1;
                 case "quit":
                     return QuitRunning(8000) ? 0 : 1;
                 case "install":
@@ -62,11 +75,19 @@ namespace WinDock
                 };
                 App.Run(sw == "settings");
             }
+            catch (Exception ex)
+            {
+                Log.Write("startup or application loop: " + ex);
+                App.Cleanup();
+                MessageBox.Show("WinDock stopped unexpectedly. " + ex.Message + "\n\nIf the taskbar is missing, run WinDock.exe /restore.", "WinDock");
+                return 1;
+            }
             finally
             {
+                App.Cleanup();
                 Taskbar.Restore();
                 mutex.ReleaseMutex();
-                GC.KeepAlive(mutex);
+                mutex.Dispose();
             }
             return 0;
         }
@@ -116,6 +137,14 @@ namespace WinDock
         public static DockWindow Dock;
         static SettingsWindow settings;
         static NotifyIcon tray;
+        static MenuBar bar;
+        public static void ApplyGestures() { if (messages != null) messages.ApplyGestures(); }
+        public static void ApplyCaptions()
+        {
+            Captions.Clear();
+            if (Cfg.GetBool("windowbuttons", false)) Captions.Sync(Apps.Enumerate());
+        }
+        public static void ApplyBar() { if (bar != null) bar.RefreshBar(); }
         static MessageWindow messages;
         static FileSystemWatcher watcher;
         static System.Windows.Forms.Timer reloadTimer;
@@ -133,8 +162,11 @@ namespace WinDock
 
             Dock = new DockWindow(Cfg);
             Dock.Start();
+            bar = new MenuBar();
+            ApplyBar();
             Keyboard.TapOpensLauncher = Cfg.Get("winkey", "launcher") != "start";
             Keyboard.Install(messages, OpenLauncher, OpenSearch);
+            ApplyGestures();
 
             tray = new NotifyIcon { Icon = Glyphs.MakeIcon(32), Text = "WinDock", Visible = true };
             var menu = Menus.Create();
@@ -148,7 +180,7 @@ namespace WinDock
             Microsoft.Win32.SystemEvents.UserPreferenceChanged += (s, e) => { if (e.Category == Microsoft.Win32.UserPreferenceCategory.General) ThemeChanged(); };
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => { if (Dock != null) Dock.ApplySettings(); };
             Microsoft.Win32.SystemEvents.SessionEnding += (s, e) => { Taskbar.Restore(); };
-            Microsoft.Win32.SystemEvents.SessionSwitch += (s, e) => { Keyboard.Reset(); };
+            Microsoft.Win32.SystemEvents.SessionSwitch += (s, e) => { Keyboard.Reset(); if (bar != null) bar.ResetClipboard(); };
             Application.ApplicationExit += (s, e) => Cleanup();
             if (openSettings) ShowSettings(null);
             Application.Run();
@@ -204,6 +236,13 @@ namespace WinDock
             search.Open();
         }
 
+        public static void DismissOverlays()
+        {
+            Overview.Dismiss();
+            if (launcher != null && launcher.Visible) launcher.Hide();
+            if (search != null && search.Visible) search.Hide();
+        }
+
         static void WatchConfig()
         {
             try
@@ -212,21 +251,33 @@ namespace WinDock
                 reloadTimer.Tick += (s, e) =>
                 {
                     reloadTimer.Stop();
+                    if (cleaned) return;
                     try
                     {
                         string text = File.ReadAllText(Config.FilePath, System.Text.Encoding.UTF8);
                         if (text == Cfg.LastSavedText) return;
+                        bool hidden = Cfg.GetBool("hide-taskbar", true);
                         Cfg.Parse(text);
                         Cfg.LastSavedText = text;
                         Log.Write("config file changed: reloaded dock items");
-                        Dock.ApplySettings();
+                        if (hidden != Cfg.GetBool("hide-taskbar", true)) ApplyTaskbar();
+                        else Dock.ApplySettings();
                         Dock.ReloadPins();
+                        ApplyBar();
+                        ApplyCaptions();
+                        ApplyGestures();
                         SettingsChanged();
                     }
                     catch (Exception ex) { Log.Write("config reload: " + ex.Message); }
                 };
                 watcher = new FileSystemWatcher(Config.Dir, "windock.txt") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size };
-                FileSystemEventHandler h = (s, e) => messages.BeginInvoke(new Action(() => { reloadTimer.Stop(); reloadTimer.Start(); }));
+                watcher.SynchronizingObject = messages;
+                FileSystemEventHandler h = (s, e) =>
+                {
+                    if (cleaned) return;
+                    reloadTimer.Stop();
+                    reloadTimer.Start();
+                };
                 watcher.Changed += h; watcher.Created += h;
                 watcher.Renamed += (s, e) => h(s, e);
                 watcher.EnableRaisingEvents = true;
@@ -244,28 +295,66 @@ namespace WinDock
 
         public static void Restart()
         {
-            string exe = Application.ExecutablePath;
+            var start = new ProcessStartInfo(Application.ExecutablePath, "/restart " + Process.GetCurrentProcess().Id);
+            start.UseShellExecute = false;
+            using (Process next = Process.Start(start)) { }
             Quit();
-            // the new copy waits for this one to let go of the single-instance lock
-            Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 3 127.0.0.1 >nul & start \"\" \"" + exe + "\"") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
         }
 
         static bool cleaned;
-        static void Cleanup()
+        internal static void Cleanup()
         {
             if (cleaned) return;
             cleaned = true;
-            try { if (watcher != null) watcher.EnableRaisingEvents = false; } catch { }
-            Keyboard.Uninstall();
-            try { if (Dock != null) Dock.Shutdown(); } catch (Exception ex) { Log.Write("shutdown: " + ex.Message); }
+            // One failing optional component must not prevent taskbar recovery.
+            Safely(() => { if (watcher != null) watcher.Dispose(); });
+            Safely(() => { if (reloadTimer != null) reloadTimer.Dispose(); });
+            Safely(Keyboard.Uninstall);
+            Safely(() => { if (messages != null) messages.ReleaseGestures(); });
+            Safely(Captions.Clear);
+            Safely(() => { if (bar != null) { bar.Dispose(); bar = null; } });
+            Safely(() => { if (Dock != null) Dock.Shutdown(); });
             Taskbar.Restore();
-            if (tray != null) { tray.Visible = false; tray.Dispose(); }
-            if (settings != null && !settings.IsDisposed) settings.Close();
+            Safely(() => { if (tray != null) { tray.Visible = false; tray.Dispose(); } });
+            Safely(() => { if (settings != null && !settings.IsDisposed) settings.Close(); });
+        }
+
+        static void Safely(Action cleanup)
+        {
+            try { cleanup(); }
+            catch (Exception ex) { Log.Write("shutdown: " + ex.Message); }
         }
 
         /// <summary>Hidden top-level window: receives "show settings" / "quit" from other copies and Explorer restarts.</summary>
         class MessageWindow : Form
         {
+            [System.Runtime.InteropServices.DllImport("user32.dll")]
+            static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
+            [System.Runtime.InteropServices.DllImport("user32.dll")]
+            static extern bool UnregisterHotKey(IntPtr window, int id);
+            bool gestureKeys;
+
+            public void ApplyGestures()
+            {
+                if (!Cfg.GetBool("gesture-shortcuts", false)) { ReleaseGestures(); return; }
+                if (gestureKeys) return;
+                const uint modifiers = 0x4007; // no repeat, Ctrl + Alt + Shift
+                if (RegisterHotKey(Handle, 41, modifiers, (uint)Keys.PageUp))
+                {
+                    if (RegisterHotKey(Handle, 42, modifiers, (uint)Keys.PageDown)) { gestureKeys = true; return; }
+                    UnregisterHotKey(Handle, 41);
+                }
+                Log.Write("Gesture shortcuts are already in use.");
+            }
+
+            public void ReleaseGestures()
+            {
+                if (!gestureKeys || !IsHandleCreated) return;
+                UnregisterHotKey(Handle, 41);
+                UnregisterHotKey(Handle, 42);
+                gestureKeys = false;
+            }
+
             readonly int msgShow = Native.RegisterWindowMessage("WinDock.ShowSettings");
             readonly int msgQuit = Native.RegisterWindowMessage("WinDock.Quit");
             readonly int msgTaskbarCreated = Native.RegisterWindowMessage("TaskbarCreated");
@@ -288,14 +377,22 @@ namespace WinDock
 
             protected override void WndProc(ref Message m)
             {
+                if (m.Msg == 0x312 && gestureKeys)
+                {
+                    if (m.WParam == (IntPtr)41) Overview.Reveal();
+                    if (m.WParam == (IntPtr)42) Overview.Dismiss();
+                    return;
+                }
                 if (m.Msg == msgShow && msgShow != 0) { ShowSettings(null); return; }
                 if (m.Msg == msgQuit && msgQuit != 0) { Quit(); return; }
-                if (m.Msg == msgTaskbarCreated && msgTaskbarCreated != 0)
+                if (!cleaned && m.Msg == msgTaskbarCreated && msgTaskbarCreated != 0)
                 {
                     // Explorer restarted: hide its new taskbar again and re-reserve the dock's space
                     Log.Write("Explorer restarted");
-                    if (Cfg.GetBool("hide-taskbar", true)) { Taskbar.Hide(); Taskbar.KeepHidden(); }
-                    if (App.Dock != null) App.Dock.ApplySettings();
+                    if (Cfg.GetBool("hide-taskbar", true)) Taskbar.Hide();
+                    else if (Taskbar.IsHiddenByUs) Taskbar.Restore();
+                    if (bar != null) bar.RestartShell();
+                    if (App.Dock != null) App.Dock.RestartShell();
                 }
                 if (m.Msg == Native.WM_ENDSESSION && m.WParam != IntPtr.Zero) Taskbar.Restore();
                 base.WndProc(ref m);

@@ -2,7 +2,7 @@
 //   * Tapping the Windows key on its own opens the Launcher (not when the setting "winkey = start" is on).
 //   * Win+Space opens Search. It is swallowed so Windows does not switch the keyboard language.
 //   * Win+Shift+A opens the Launcher.
-// Every other Windows-key combination passes through untouched.
+//   * Win+Tab opens Overview by default. Alt+Tab switching is opt-in.
 // The hook callback only decides and posts work to the UI thread, so it stays fast (Windows removes slow hooks).
 using System;
 using System.Runtime.InteropServices;
@@ -41,6 +41,7 @@ namespace WinDock
         static Control host;                  // the UI thread's window: work is posted to it
         static Action openLauncher, openSearch;
         static bool winDown, otherKey, swallowedDuringWin;
+        static bool switching, tabHeld;
         static int swallowedKey;              // a key we swallowed on key-down; its key-up is swallowed too
 
         /// <summary>Installs the hook. Call on the UI thread. The callbacks run on the UI thread.</summary>
@@ -74,6 +75,20 @@ namespace WinDock
                 bool up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
                 int vk = (int)k.vkCode;
 
+                bool alt = (Native.GetAsyncKeyState(0x12) & 0x8000) != 0;
+                bool ctrl = (Native.GetAsyncKeyState(0x11) & 0x8000) != 0;
+                if (up && (vk == 0xA4 || vk == 0xA5) && switching)
+                {
+                    switching = false;
+                    Post(Overview.Finish);
+                }
+                if (up && vk == 9 && tabHeld) { tabHeld = false; return (IntPtr)1; }
+                if (down && vk == 9 && alt && !ctrl && !winDown && App.Cfg.GetBool("switcher", false))
+                {
+                    tabHeld = switching = true;
+                    if (Shift()) Post(Overview.Previous); else Post(Overview.Next);
+                    return (IntPtr)1;
+                }
                 // the key-up of a key we swallowed is swallowed too, even if Win was released first
                 if (up && vk == swallowedKey) { swallowedKey = 0; return (IntPtr)1; }
 
@@ -82,7 +97,7 @@ namespace WinDock
                     if (down && !winDown)
                     {
                         winDown = true;
-                        otherKey = false;
+                        otherKey = alt || ctrl || Shift();
                         swallowedDuringWin = false;
                     }
                     else if (up && winDown)
@@ -109,7 +124,14 @@ namespace WinDock
                 {
                     if (vk == swallowedKey) return (IntPtr)1; // auto-repeat of a swallowed key
                     otherKey = true;
-                    if (vk == VK_SPACE)
+                    if (alt || ctrl) return CallNextHookEx(hook, code, wParam, lParam);
+                    if (vk == 9 && !Shift() && App.Cfg.GetBool("overview", true))
+                    {
+                        swallowedKey = vk; swallowedDuringWin = true;
+                        Post(Overview.Open);
+                        return (IntPtr)1;
+                    }
+                    if (vk == VK_SPACE && !Shift() && App.Cfg.GetBool("search-shortcut", true))
                     {
                         swallowedKey = vk; swallowedDuringWin = true;
                         Post(openSearch);
@@ -152,6 +174,7 @@ namespace WinDock
         public static void Reset()
         {
             ResetWin();
+            switching = tabHeld = false;
             swallowedKey = 0;
         }
 

@@ -44,7 +44,7 @@ static class Setup
     public static int Install(bool autostart, bool startNow, out string error)
     {
         error = null;
-        string dir = Path.Combine(Path.GetTempPath(), "WinDock-Setup-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        string dir = Path.Combine(Path.GetTempPath(), "WinDock-Setup-" + Guid.NewGuid().ToString("N"));
         try
         {
             Directory.CreateDirectory(dir);
@@ -52,7 +52,7 @@ static class Setup
             using (var src = Assembly.GetExecutingAssembly().GetManifestResourceStream("WinDock.exe"))
             {
                 if (src == null) { error = "This setup file is damaged (WinDock.exe is missing). Please download it again."; return 2; }
-                using (var dst = File.Create(exe)) src.CopyTo(dst);
+                using (var dst = new FileStream(exe, FileMode.CreateNew, FileAccess.Write)) src.CopyTo(dst);
             }
             string a = "/install" + (autostart ? "" : " noautostart") + (startNow ? "" : " nostart");
             var p = Process.Start(new ProcessStartInfo(exe, a) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = dir });
@@ -62,9 +62,7 @@ static class Setup
         }
         catch (Win32Exception ex)
         {
-            error = "Windows did not allow WinDock to run (" + ex.Message + ").\n\n" +
-                    "If Smart App Control is on (Windows Security > App & browser control), it blocks apps that are not " +
-                    "signed by a paid certificate, including WinDock. Your antivirus may also have blocked it.";
+            error = "Setup could not start WinDock. " + ex.Message + "\n\nCheck the download and your device policy before retrying.";
             return 4;
         }
         catch (Exception ex)
@@ -74,7 +72,7 @@ static class Setup
         }
         finally
         {
-            try { Directory.Delete(dir, true); } catch { }
+            try { File.Delete(Path.Combine(dir, "WinDock.exe")); Directory.Delete(dir, false); } catch { }
         }
     }
 }
@@ -104,7 +102,7 @@ class SetupForm : Form
         var title = new Label { Text = "WinDock " + Setup.Version, Font = new Font("Segoe UI Semibold", 18f), AutoSize = true, Location = new Point(108, 28) };
         var sub = new Label
         {
-            Text = "A Mac-style dock for Windows 11.\nInstalls for your account only. No admin rights needed.",
+            Text = "A desktop dock and menu bar for Windows 11.\nInstalls for your account only. No admin rights needed.",
             AutoSize = true, Location = new Point(110, 68), ForeColor = Color.FromArgb(90, 90, 100)
         };
         var note = new Label

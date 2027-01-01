@@ -1,17 +1,13 @@
 @echo off
-rem Removes WinDock: stops it, restores the Windows taskbar, removes autostart, the Start Menu shortcut and
-rem %LOCALAPPDATA%\WinDock. Your settings in %APPDATA%\WinDock are kept (delete that folder yourself if you like).
+rem Only WinDock's uninstaller removes installed files. Keep settings and unrelated files.
 setlocal
-set DIR=%LOCALAPPDATA%\WinDock
-if exist "%DIR%\WinDock.exe" (
-  "%DIR%\WinDock.exe" /uninstall
-) else if exist "%~dp0bin\WinDock.exe" (
-  "%~dp0bin\WinDock.exe" /uninstall
-) else if exist "%~dp0..\bin\WinDock.exe" (
-  "%~dp0..\bin\WinDock.exe" /uninstall
-)
-timeout /t 1 >nul
-if exist "%DIR%" rmdir /s /q "%DIR%"
-echo.
+set "APP=%LOCALAPPDATA%\WinDock\WinDock.exe"
+if not exist "%APP%" set "APP=%~dp0bin\WinDock.exe"
+if not exist "%APP%" set "APP=%~dp0..\bin\WinDock.exe"
+if not exist "%APP%" goto :fail
+"%APP%" /uninstall || goto :fail
 echo WinDock has been removed. Settings were kept in %APPDATA%\WinDock.
-timeout /t 5 >nul
+exit /b 0
+:fail
+echo WinDock could not be removed. Close WinDock and Files, then try again.
+exit /b 1

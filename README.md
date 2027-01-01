@@ -25,19 +25,25 @@ comes back exactly as it was.
 - Trash shows full / empty; right-click to empty it. Website pins show the site's icon.
 - Auto-hide: the dock slides away and comes back when the pointer touches the bottom edge.
 - Maximised windows stop above the dock. Light and dark appearance follow Windows.
-- Light on resources: about 0.05 % CPU when idle and about 13 MB of memory.
 
 **Settings**
 - A Settings window in the style of macOS System Settings, with search.
 - Dock size, magnification, appearance and hiding the Windows taskbar all change live.
 - Settings are a plain text file you can edit by hand: `%APPDATA%\WinDock\windock.txt`.
 
-The menu bar, Launcher, search, window overview, Mac-style window buttons and file browser are planned (see the
-[Roadmap](#roadmap)) but not built yet.
+**Unreleased features in this branch**
+
+- Tap the Windows key for Launcher, press Win+Space for Search or Win+Tab for Overview. Search takes over
+  the language-switch shortcut by default. Settings → Launcher can restore Start and language switching.
+  Settings → Dock can restore Task View.
+- Right-click the top menu bar to configure status items and the Pill. Select Panel to edit quick actions.
+- Find Files in Launcher, or use the General page to choose it for the file manager pin.
+- Alt+Tab switching, companion window buttons, clipboard previews and gesture shortcuts are opt-in.
+- See the [roadmap](docs/ROADMAP.md) for current limits and features still in development.
 
 ## Requirements
 
-- Windows 11 (made and tested on Windows 11; Windows 10 may work but is not tested).
+- Windows 11 x64.
 - .NET Framework 4.x, which is already part of Windows 10 and 11. Nothing else to install.
 - The dock sits on the main screen.
 
@@ -47,26 +53,24 @@ The menu bar, Launcher, search, window overview, Mac-style window buttons and fi
 2. Double-click it and choose **Install**. It installs for your account only; no admin rights are needed.
 3. The dock appears at the bottom of the screen. WinDock is also in the Start menu.
 
-**"Windows protected your PC"?** WinDock is not code-signed (signing certificates cost money), so Microsoft
-Defender SmartScreen may warn about a new download. Choose **More info → Run anyway**. You can check the download
-against `SHA256SUMS.txt` on the release page:
+WinDock is unsigned. Confirm the source of the download and compare its SHA-256 hash against
+`SHA256SUMS.txt` for that exact build. If the hash differs or your device blocks the app, stop and
+contact the distributor. A matching checksum alone does not establish who published a file.
 
 ```powershell
 Get-FileHash .\WinDock-Setup-0.1.0.exe -Algorithm SHA256
 ```
 
-**Smart App Control:** if Smart App Control is turned on (Windows Security → App & browser control), Windows blocks
-every app that is not signed with a paid certificate, including WinDock, and it can't be allowed one app at a time.
-
-**Portable:** prefer no installer? Download `WinDock-<version>-portable.zip`, unzip it and double-click
-`Install.bat`.
+**Portable build** — Extract the whole ZIP and open `bin\WinDock.exe` to run without installing.
+`Install.bat` installs the application and enables startup at sign-in. The ZIP includes a
+[quick-start guide](docs/PORTABLE.md) as its README.
 
 ## Use
 
 - **Settings:** right-click empty space on the dock → Dock Settings…, or start WinDock again from the Start menu.
 - **Quit:** right-click the dock → Quit WinDock. The Windows taskbar comes back.
 - **If WinDock ever stops unexpectedly** and the taskbar is still hidden, run
-  `%LOCALAPPDATA%\WinDock\WinDock.exe /restore`, or sign out and back in.
+  `"%LOCALAPPDATA%\WinDock\WinDock.exe" /restore`, or sign out and back in.
 
 ## Uninstall
 
@@ -77,12 +81,12 @@ that folder too if you want nothing left behind.
 ## FAQ
 
 **Does WinDock change Windows settings?**
-Only while it runs: it hides the taskbar and reserves space at the bottom of the screen for the dock. It notes the
+WinDock can temporarily hide the taskbar and reserve space for the dock and menu bar. It notes the
 taskbar's original state first and puts it back when you quit or uninstall. Everything it stores is in your own
 profile (`%LOCALAPPDATA%\WinDock` for the program, `%APPDATA%\WinDock` for settings).
 
 **The taskbar is gone and WinDock isn't running. How do I get it back?**
-Run `%LOCALAPPDATA%\WinDock\WinDock.exe /restore`, or sign out and back in. If WinDock is already uninstalled,
+Run `"%LOCALAPPDATA%\WinDock\WinDock.exe" /restore`, or sign out and back in. If WinDock is already uninstalled,
 open Task Manager and restart **Windows Explorer**.
 
 **Can I keep the Windows taskbar as well?**
@@ -126,7 +130,11 @@ Setup also has a silent mode for scripted installs: `WinDock-Setup-0.1.0.exe /S 
 ## Privacy
 
 WinDock makes no network connections except fetching a website's icon once when you pin that website to the dock.
-No telemetry, no accounts.
+No telemetry, no accounts. Manual update checks ask before opening the release page in your browser.
+Launcher groups and counts are local. Search indexes filenames in memory. Clipboard previews are off by
+default. Turning them on keeps up to five short entries in memory, which may include sensitive text.
+The blurred Launcher background and current media artwork are held in memory. The Pill only shows local
+status events and does not read notifications from other apps.
 
 ## Licence
 

@@ -1,9 +1,8 @@
-// WinDock - the apps the Launcher and Search show. Two sources, merged by name:
+// WinDock - the apps the Launcher and Search show. Sources merged by name, with built-in tools as fallbacks:
 //   1. shell:AppsFolder, the same list as Start's "All apps": Store apps and desktop apps (the dock uses the same form).
 //   2. the Start Menu shortcuts (.lnk) for all users and this user, used for anything the first source did not list.
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -13,6 +12,9 @@ namespace WinDock
     public class AppEntry
     {
         public string Name;     // shown under the icon
+        public DateTime Installed;
+        public string Folder;
+        public int Uses;
         public string Target;   // starting this starts the app: a shell:AppsFolder address or a shortcut file
     }
 
@@ -25,7 +27,16 @@ namespace WinDock
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var list = new List<AppEntry>();
             foreach (AppEntry a in ScanAppsFolder()) Add(list, seen, a);
-            foreach (AppEntry a in ScanStartMenu()) Add(list, seen, a);
+            foreach (AppEntry a in ScanStartMenu())
+            {
+                if (seen.Contains(a.Name))
+                {
+                    var existing = list.Find(x => string.Equals(x.Name, a.Name, StringComparison.OrdinalIgnoreCase));
+                    if (existing != null && existing.Installed < a.Installed) existing.Installed = a.Installed;
+                }
+                else Add(list, seen, a);
+            }
+            foreach (AppEntry a in Tools.Shortcuts()) Add(list, seen, a);
             list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
             return list;
         }
@@ -53,16 +64,27 @@ namespace WinDock
                 int count = (int)items.GetType().InvokeMember("Count", BindingFlags.GetProperty, null, items, null);
                 for (int i = 0; i < count; i++)
                 {
+                    object item = null;
                     try
                     {
-                        object item = items.GetType().InvokeMember("Item", BindingFlags.InvokeMethod, null, items, new object[] { i });
+                        item = items.GetType().InvokeMember("Item", BindingFlags.InvokeMethod, null, items, new object[] { i });
                         if (item == null) continue;
                         string name = item.GetType().InvokeMember("Name", BindingFlags.GetProperty, null, item, null) as string;
                         string path = item.GetType().InvokeMember("Path", BindingFlags.GetProperty, null, item, null) as string;
                         if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(path)) continue;
-                        list.Add(new AppEntry { Name = name, Target = "shell:AppsFolder\\" + path });
+                        DateTime installed = DateTime.MinValue;
+                        try
+                        {
+                            object date = item.GetType().InvokeMember("ExtendedProperty", BindingFlags.InvokeMethod, null, item, new object[] { "System.DateInstalled" });
+                            if (date is DateTime) installed = (DateTime)date;
+                        }
+                        catch (MissingMethodException) { }
+                        catch (COMException) { }
+                        catch (TargetInvocationException) { }
+                        list.Add(new AppEntry { Name = name, Installed = installed, Target = "shell:AppsFolder\\" + path });
                     }
                     catch (Exception ex) { Log.Write("app item " + i + ": " + ex.Message); }
+                    finally { ReleaseQuietly(item); }
                 }
             }
             catch (Exception ex) { Log.Write("apps folder: " + ex.Message); }
@@ -94,7 +116,7 @@ namespace WinDock
                 try
                 {
                     foreach (string lnk in Directory.EnumerateFiles(root, "*.lnk", SearchOption.AllDirectories))
-                        list.Add(new AppEntry { Name = Path.GetFileNameWithoutExtension(lnk), Target = lnk });
+                        list.Add(new AppEntry { Name = Path.GetFileNameWithoutExtension(lnk), Installed = File.GetCreationTime(lnk), Target = lnk });
                 }
                 catch (Exception ex) { Log.Write("app scan: " + ex.Message); }
             }
@@ -110,8 +132,7 @@ namespace WinDock
         /// <summary>Opens a file, folder, shortcut or ms-settings: address the way Explorer would.</summary>
         public static void OpenPath(string path)
         {
-            try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
-            catch (Exception ex) { Log.Write("open " + path + ": " + ex.Message); }
+            if (!Tools.Run(path)) Shellx.Open(path);
         }
     }
 }

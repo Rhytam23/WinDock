@@ -45,3 +45,40 @@ The build itself is checked automatically (see `.github/workflows/build.yml`).
 - [ ] The Size slider resizes the dock live.
 - [ ] Appearance → Light / Match Windows switches both Settings and the dock live.
 - [ ] The "Hide the Windows taskbar" switch shows and hides the taskbar live.
+
+## Desktop features on the development branch
+
+Use a disposable test profile or VM for shell changes. Use disposable copies for file actions.
+
+- [ ] Maximise an app. Confirm both reserved edges, hide the menu bar, re-enable it, restart Explorer, then
+      quit and check both edges are released. Repeat with crash recovery and after changing display scaling.
+- [ ] Switch apps. Check the bold name, Edit → Copy, Window → Zoom and cancellation of a restart prompt.
+      Reorder status items and restart. Open Tray and check the fallback when actions are unavailable.
+- [ ] Change hide-taskbar in windock.txt in both directions and verify immediate application.
+- [ ] Tap Win and test Win+Shift+A, Win+Space, Win+E, Win+Tab, Esc and the Start and Overview switches.
+      Enable Alt+Tab, cycle in both directions, release Alt, then repeat and cancel with Esc.
+- [ ] Try search past eight results, a redirected Documents folder, nested files, a picture preview and an
+      inaccessible folder. Check Launcher filters, sorting, grouping, ungrouping and pinning after restart.
+- [ ] Use Quick Panel edit mode to move, resize, remove and restore a tile. Verify volume and supported
+      brightness changes, media controls and settings links. Check a PC with no battery or brightness provider.
+- [ ] Check Pill behaviour at 30%, 20%, 10% and 5%, after reconnecting power, during fullscreen playback and
+      with Pill off. Verify clipboard preview starts off and clears on disable and lock. Use dummy text only.
+- [ ] Enable companion buttons. Test overlapping apps, minimise, zoom, exclusions, dialogs and fullscreen.
+      Check that the native controls remain and that disabling the feature removes all companion windows.
+- [ ] Open two folders with --files. Verify one Files process, Ctrl+N and Ctrl+W, history, list sorting,
+      Ctrl+F, F2, new folder, copy and cut to and from Explorer and recycling. Close Files and check the dock.
+- [ ] Open tool shortcuts with and without matching apps installed. Cancel a browser update check.
+      Compare an older and a newer versioned filename. Verify that neither file runs.
+- [ ] On a compatible device map the two gesture shortcuts, check both directions and disable the mapping.
+
+## Distribution checks
+
+- [ ] Run the release build, then `python tools/check_release.py`. Compare the ZIP README with the portable
+      instructions. Verify each artifact using the checksum list from that build.
+- [ ] On a fresh Windows 11 x64 test account, install with and without startup enabled. Check silent
+      installation with /S /nostart and a profile with spaces in its path. Exercise the desktop checks above.
+- [ ] Upgrade and uninstall with Files open. Check that the program exits, the installed binary, shortcut
+      and registry entries are removed, and settings and an unrelated file in the install folder survive.
+- [ ] Save a backup, modify settings and restore it. Try a malformed archive. Verify the previous settings
+      survive, recovery files are unchanged, and restart creates one working dock.
+- [ ] Disable website icons and Win+Space. Check that cached icons disappear and language switching works.

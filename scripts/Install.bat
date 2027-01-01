@@ -5,12 +5,12 @@ setlocal
 cd /d "%~dp0"
 rem In the repository this file is in scripts\, so go up to the project root. In the portable zip it sits
 rem next to bin\ and there is no src\ folder, so the folder stays as it is.
-if exist "..\src\app.manifest" cd /d "..\"
+if not exist "bin\WinDock.exe" if exist "..\src\app.manifest" cd /d "..\"
 if not exist bin\WinDock.exe (
   echo Building WinDock first...
   call scripts\build.bat || goto :fail
 )
-bin\WinDock.exe /install %1 || goto :fail
+bin\WinDock.exe /install %* || goto :fail
 echo.
 echo Done. The dock appears at the bottom of the screen. Quit it from the dock's right-click menu or Settings.
 timeout /t 5 >nul

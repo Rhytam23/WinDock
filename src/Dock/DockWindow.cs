@@ -18,8 +18,9 @@ namespace WinDock
         public readonly DockBackdrop Backdrop;
         public List<DockItem> Items = new List<DockItem>();
 
-        DockItem launcherItem, trashItem, dividerItem;
-        readonly Dictionary<string, DockItem> pinItems = new Dictionary<string, DockItem>();
+        DockItem overviewItem, launcherItem, trashItem, dividerItem;
+        // Identical pins still need independent position, icon and drag state.
+        readonly Dictionary<PinEntry, DockItem> pinItems = new Dictionary<PinEntry, DockItem>();
         readonly Dictionary<string, DockItem> runningItems = new Dictionary<string, DockItem>();
         readonly Dictionary<IntPtr, DockItem> minItems = new Dictionary<IntPtr, DockItem>();
         readonly List<string> unpinnedOrder = new List<string>();
@@ -143,6 +144,12 @@ namespace WinDock
 
         public const int AppBarMessage = 0x8000 + 0x57; // WM_APP + 'W'
 
+        public void RestartShell()
+        {
+            appBarRegistered = false;
+            ApplySettings();
+        }
+
         void UpdateAppBar()
         {
             bool want = !Suppressed && !cfg.GetBool("dock-autohide", false);
@@ -179,13 +186,13 @@ namespace WinDock
             winTop = dockBottom - winH;
         }
 
-        static string AppBarFile { get { return Path.Combine(Config.Dir, "appbar-hwnd.txt"); } }
-        static void SaveAppBarHandle(IntPtr h)
+        internal static void SaveAppBarHandle(IntPtr h, string name = "appbar-hwnd.txt")
         {
+            string file = Path.Combine(Config.Dir, name);
             try
             {
-                if (h == IntPtr.Zero) { if (File.Exists(AppBarFile)) File.Delete(AppBarFile); }
-                else File.WriteAllText(AppBarFile, h.ToInt64().ToString());
+                if (h == IntPtr.Zero) { if (File.Exists(file)) File.Delete(file); }
+                else Config.WriteText(file, h.ToInt64().ToString());
             }
             catch { }
         }
@@ -193,16 +200,27 @@ namespace WinDock
         /// <summary>Used by /restore: give back the screen space a crashed WinDock had reserved.</summary>
         public static void RemoveStaleAppBar()
         {
+            RemoveAppBarFile("appbar-hwnd.txt");
+            RemoveAppBarFile("appbar-top.txt");
+        }
+
+        static void RemoveAppBarFile(string name)
+        {
+            string file = Path.Combine(Config.Dir, name);
             try
             {
-                if (!File.Exists(AppBarFile)) return;
+                if (!File.Exists(file)) return;
                 long v;
-                if (long.TryParse(File.ReadAllText(AppBarFile).Trim(), out v))
+                if (long.TryParse(File.ReadAllText(file).Trim(), out v))
                 {
                     var abd = new APPBARDATA(); abd.cbSize = Marshal.SizeOf(abd); abd.hWnd = new IntPtr(v);
-                    Native.SHAppBarMessage(Native.ABM_REMOVE, ref abd);
+                    int owner;
+                    Native.GetWindowThreadProcessId(abd.hWnd, out owner);
+                    // A stale handle may have been recycled for an unrelated app.
+                    if (v > 0 && (owner == 0 || owner == Process.GetCurrentProcess().Id))
+                        Native.SHAppBarMessage(Native.ABM_REMOVE, ref abd);
                 }
-                File.Delete(AppBarFile);
+                File.Delete(file);
             }
             catch { }
         }
@@ -224,8 +242,6 @@ namespace WinDock
 
         // ---------------------------------------------------------------- items
 
-        static string PinKey(PinEntry p) { return (p.RightSide ? "R|" : "L|") + p.ToLine(); }
-
         public void RebuildItems()
         {
             var list = new List<DockItem>();
@@ -234,8 +250,12 @@ namespace WinDock
                 if (launcherItem == null) launcherItem = new DockItem { Kind = DockKind.Launcher, Label = "Launcher" };
                 list.Add(launcherItem);
             }
-            var seen = new HashSet<string>();
-            foreach (var p in cfg.Pins.Where(p => !p.RightSide)) list.Add(ItemForPin(p, seen));
+            if (cfg.GetBool("dock-overview", true))
+            {
+                if (overviewItem == null) overviewItem = new DockItem { Kind = DockKind.Overview, Label = "Overview" };
+                list.Add(overviewItem);
+            }
+            foreach (var p in cfg.Pins.Where(p => !p.RightSide)) list.Add(ItemForPin(p));
             foreach (var key in unpinnedOrder)
             {
                 DockItem it;
@@ -243,33 +263,32 @@ namespace WinDock
             }
             if (dividerItem == null) dividerItem = new DockItem { Kind = DockKind.Divider };
             list.Add(dividerItem);
-            foreach (var p in cfg.Pins.Where(p => p.RightSide)) list.Add(ItemForPin(p, seen));
+            foreach (var p in cfg.Pins.Where(p => p.RightSide)) list.Add(ItemForPin(p));
             foreach (var it in minItems.Values) list.Add(it);
             if (trashItem == null) trashItem = new DockItem { Kind = DockKind.Trash, Label = "Trash" };
             list.Add(trashItem);
+            var seen = new HashSet<PinEntry>(cfg.Pins);
             foreach (var k in pinItems.Keys.Where(k => !seen.Contains(k)).ToList()) pinItems.Remove(k);
             Items = list;
             AssignWindows();
             Wake();
         }
 
-        DockItem ItemForPin(PinEntry p, HashSet<string> seen)
+        DockItem ItemForPin(PinEntry p)
         {
-            string key = PinKey(p);
             DockItem it;
-            if (!pinItems.TryGetValue(key, out it) || it.Pin == null)
+            if (!pinItems.TryGetValue(p, out it))
             {
                 it = DockItem.FromPin(p);
-                pinItems[key] = it;
+                pinItems[p] = it;
             }
-            it.Pin = p;
-            seen.Add(key);
             return it;
         }
 
         void RefreshRunning()
         {
             lastWindows = Apps.Enumerate();
+            Captions.Sync(lastWindows);
             AssignWindows();
         }
 
@@ -617,6 +636,7 @@ namespace WinDock
         {
             switch (it.Kind)
             {
+                case DockKind.Overview: Glyphs.Tile(g, "dock", Color.SteelBlue, r); return;
                 case DockKind.Launcher: Glyphs.Launcher(g, r); return;
                 case DockKind.Trash: Glyphs.Trash(g, r, trashFull, dark); return;
                 case DockKind.Folder:
@@ -683,10 +703,18 @@ namespace WinDock
             int px = S * maxScale > 96 ? 256 : 128;
             if (it.Kind == DockKind.Website)
             {
+                if (!cfg.GetBool("website-icons", true)) { it.SetIcon(null); return; }
                 var cached = SiteIcons.Cached(it.Target);
                 if (cached != null) { it.SetIcon(WebTile(cached)); cached.Dispose(); return; }
-                if (cfg.GetBool("website-icons", true))
-                    SiteIcons.Fetch(it.Target, bmp => { it.SetIcon(WebTile(bmp)); bmp.Dispose(); Wake(); });
+                SiteIcons.Fetch(it.Target, bmp =>
+                {
+                    using (bmp)
+                    {
+                        if (!cfg.GetBool("website-icons", true) || !Items.Contains(it)) return;
+                        it.SetIcon(WebTile(bmp));
+                        Wake();
+                    }
+                });
                 return;
             }
             string target = it.IconTarget;
@@ -774,7 +802,7 @@ namespace WinDock
             Wake();
             if (!pressed) return;
             var c = Native.CursorPos();
-            if (!dragging && pressItem != null && pressItem.Kind != DockKind.Launcher && pressItem.Kind != DockKind.Trash && pressItem.Kind != DockKind.MinWindow
+            if (!dragging && pressItem != null && pressItem.Kind != DockKind.Overview && pressItem.Kind != DockKind.Launcher && pressItem.Kind != DockKind.Trash && pressItem.Kind != DockKind.MinWindow
                 && (Math.Abs(c.X - pressPoint.X) > 5 * dpiScale || Math.Abs(c.Y - pressPoint.Y) > 5 * dpiScale))
             {
                 BeginDrag();
@@ -827,16 +855,24 @@ namespace WinDock
 
         public void ClickItem(DockItem it)
         {
+            App.DismissOverlays();
             if (Previews != null) Previews.Hide();
             hoverSince = double.MaxValue / 4; // no previews popping up again until the pointer moves to another item
             switch (it.Kind)
             {
+                case DockKind.Overview: Overview.Open(); return;
                 case DockKind.Launcher: App.OpenLauncher(); return;
                 case DockKind.Trash: Shellx.Open("shell:RecycleBinFolder"); return;
                 case DockKind.Folder: OpenStack(it); return;
                 case DockKind.File: Shellx.Open(it.Target); it.BounceStart = clock.Elapsed.TotalSeconds; return;
                 case DockKind.Website: Shellx.Open(it.Target); it.BounceStart = clock.Elapsed.TotalSeconds; return;
                 case DockKind.MinWindow: Effects.Restore(it.MinHwnd, IconRect(it), cfg); return;
+            }
+            if (cfg.GetBool("files", false) && it.Pin != null && string.Equals(it.Target,
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), StringComparison.OrdinalIgnoreCase))
+            {
+                FilesWindow.Launch(null);
+                return;
             }
             // apps
             if (!it.Running)
@@ -937,7 +973,7 @@ namespace WinDock
             }
             else
             {
-                lo = launcherItem != null && others.Contains(launcherItem) ? others.IndexOf(launcherItem) + 1 : 0;
+                lo = others.TakeWhile(x => x.Kind == DockKind.Launcher || x.Kind == DockKind.Overview).Count();
                 // pinned apps only: running-only items sit after them
                 int lastPinned = lo;
                 for (int i = 0; i < divider; i++) if (others[i].Pin != null && !others[i].RightSide) lastPinned = i + 1;
@@ -956,7 +992,7 @@ namespace WinDock
                 Poof.At(c, dpiScale);
                 cfg.Pins.Remove(it.Pin);
                 cfg.Save();
-                pinItems.Remove(PinKey(it.Pin));
+                pinItems.Remove(it.Pin);
                 it.Pin = null;
                 RebuildItems();
                 RefreshRunning();
@@ -973,7 +1009,7 @@ namespace WinDock
                 runningItems.Remove(it.GroupKey);
                 unpinnedOrder.Remove(it.GroupKey);
                 it.GroupKey = null;
-                pinItems[PinKey(it.Pin)] = it;
+                pinItems[it.Pin] = it;
             }
             var newPins = new List<PinEntry>();
             foreach (var x in others) if (x.Pin != null && !x.Pin.RightSide) newPins.Add(x.Pin);
@@ -1033,6 +1069,8 @@ namespace WinDock
             Wake();
         }
 
+        public bool ContainsDock(Point point) { return barRect.Contains(point.X, point.Y); }
+
         public void AddPin(string target, string label)
         {
             var pin = new PinEntry(label, target, false);
@@ -1054,7 +1092,7 @@ namespace WinDock
             if (it.Pin != null)
             {
                 cfg.Pins.Remove(it.Pin);
-                pinItems.Remove(PinKey(it.Pin));
+                pinItems.Remove(it.Pin);
                 it.Pin = null;
                 it.IconRequested = false;
             }
@@ -1081,7 +1119,7 @@ namespace WinDock
 
         public void Shutdown()
         {
-            animTimer.Stop(); slowTimer.Stop(); edgeTimer.Stop();
+            animTimer.Stop(); slowTimer.Stop(); edgeTimer.Stop(); refreshDebounce.Stop();
             if (hookFg != IntPtr.Zero) Native.UnhookWinEvent(hookFg);
             if (hookShow != IntPtr.Zero) Native.UnhookWinEvent(hookShow);
             if (hookMin != IntPtr.Zero) Native.UnhookWinEvent(hookMin);

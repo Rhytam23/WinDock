@@ -37,22 +37,16 @@ namespace WinDock
         /// <summary>WinDock.exe /install [noautostart] : copy to %LOCALAPPDATA%\WinDock, Start Menu shortcut, autostart, start.</summary>
         public static int Install(string[] args)
         {
-            bool autostart = true;
-            foreach (var a in args) if (a.Equals("noautostart", StringComparison.OrdinalIgnoreCase)) autostart = false;
+            bool autostart = !HasArg(args, "noautostart");
             try
             {
                 Console.WriteLine("Installing WinDock for " + Environment.UserName + "...");
-                if (!Program.QuitRunning(8000)) Console.WriteLine("  (a running WinDock did not quit in time; trying anyway)");
+                ValidateTarget();
+                if (Directory.Exists(ShortcutPath) || (File.Exists(ShortcutPath) && !OwnsShortcut(ShortcutPath, InstalledExe)))
+                    throw new IOException("A different shortcut already exists at " + ShortcutPath + ". Rename it and try again.");
+                StopForSetup();
                 Directory.CreateDirectory(InstallDir);
-                string src = Application.ExecutablePath;
-                if (!string.Equals(Path.GetFullPath(src), Path.GetFullPath(InstalledExe), StringComparison.OrdinalIgnoreCase))
-                {
-                    for (int i = 0; ; i++)
-                    {
-                        try { File.Copy(src, InstalledExe, true); break; }
-                        catch (IOException) { if (i > 20) throw; System.Threading.Thread.Sleep(250); }
-                    }
-                }
+                InstallBinary(Application.ExecutablePath, InstalledExe);
                 Console.WriteLine("  copied to " + InstalledExe);
                 Directory.CreateDirectory(Path.GetDirectoryName(ShortcutPath));
                 Shell.CreateLink(ShortcutPath, InstalledExe, null, "WinDock - a dock and desktop shell for Windows");
@@ -74,6 +68,85 @@ namespace WinDock
                 Log.Write("install: " + ex);
                 return 1;
             }
+        }
+
+        internal static bool OwnsShortcut(string path, string target)
+        {
+            if (!File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return false;
+            var link = Shell.ResolveLink(path);
+            return link != null && string.Equals(link.Path, target, StringComparison.OrdinalIgnoreCase)
+                && string.IsNullOrEmpty(link.Arguments);
+        }
+
+        static void ValidateTarget()
+        {
+            if (Directory.Exists(InstallDir) && (File.GetAttributes(InstallDir) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("The install folder is a link. Choose a normal folder before continuing.");
+            if (File.Exists(InstalledExe) && ((File.GetAttributes(InstalledExe) & FileAttributes.ReparsePoint) != 0 ||
+                FileVersionInfo.GetVersionInfo(InstalledExe).ProductName != "WinDock"))
+                throw new IOException("A different file already exists at " + InstalledExe);
+        }
+
+        static void StopForSetup()
+        {
+            FilesWindow.CloseForSetup();
+            if (!Program.QuitRunning(8000))
+                throw new IOException("WinDock is still running. Quit it and try again.");
+        }
+
+        internal static void InstallBinary(string source, string target)
+        {
+            if (string.Equals(Path.GetFullPath(source), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase)) return;
+            string stage = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.Copy(source, stage);
+                if (!File.Exists(target)) { File.Move(stage, target); return; }
+                for (int attempt = 0; ; attempt++)
+                {
+                    try { File.Replace(stage, target, null); return; }
+                    catch (IOException) { if (attempt >= 20) throw; System.Threading.Thread.Sleep(250); }
+                }
+            }
+            finally { if (File.Exists(stage)) File.Delete(stage); }
+        }
+
+        internal static void RemoveBinary(string directory)
+        {
+            File.Delete(Path.Combine(directory, "WinDock.exe"));
+            if (Directory.Exists(directory) && Directory.GetFileSystemEntries(directory).Length == 0)
+                Directory.Delete(directory, false);
+        }
+
+        static void UninstallBinary()
+        {
+            if (!File.Exists(InstalledExe)) return;
+            if (!string.Equals(Application.ExecutablePath, InstalledExe, StringComparison.OrdinalIgnoreCase))
+            {
+                RemoveBinary(InstallDir);
+                return;
+            }
+            // This process owns the running image. Rename it first so delayed cleanup cannot
+            // accidentally delete a subsequent install. Only remove the directory if empty.
+            string pending = Path.Combine(InstallDir, "removing-" + Guid.NewGuid().ToString("N") + ".tmp");
+            File.Move(InstalledExe, pending);
+            try
+            {
+                const string cleanup = @"-NoProfile -NonInteractive -Command ""$ErrorActionPreference='Stop'; " +
+                    @"Wait-Process -Id $env:WINDOCK_PARENT -ErrorAction SilentlyContinue; " +
+                    @"[IO.File]::Delete($env:WINDOCK_PENDING); " +
+                    @"$dir=[IO.Path]::GetDirectoryName($env:WINDOCK_PENDING); " +
+                    @"if ([IO.Directory]::GetFileSystemEntries($dir).Length -eq 0) { [IO.Directory]::Delete($dir,$false) }""";
+                var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), cleanup)
+                {
+                    CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden,
+                    WorkingDirectory = Environment.SystemDirectory
+                };
+                start.EnvironmentVariables["WINDOCK_PENDING"] = pending;
+                start.EnvironmentVariables["WINDOCK_PARENT"] = Process.GetCurrentProcess().Id.ToString();
+                using (Process child = Process.Start(start)) { }
+            }
+            catch { File.Move(pending, InstalledExe); throw; }
         }
 
         static bool HasArg(string[] args, string name)
@@ -114,17 +187,17 @@ namespace WinDock
                 return 1;
             try
             {
-                Program.QuitRunning(8000);
-                Taskbar.Restore();
+                ValidateTarget();
+                StopForSetup();
+                bool restored = Taskbar.Restore();
                 DockWindow.RemoveStaleAppBar();
+                if (!restored) throw new IOException("The taskbar could not be restored. Restart the desktop shell and retry.");
+                bool removeShortcut = OwnsShortcut(ShortcutPath, InstalledExe);
+                UninstallBinary();
                 SetStartAtLogin(false);
-                if (File.Exists(ShortcutPath)) File.Delete(ShortcutPath);
+                if (removeShortcut) File.Delete(ShortcutPath);
                 Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
-                // The install folder holds this running exe, so a hidden cmd removes it once we have exited.
-                if (Directory.Exists(InstallDir))
-                    Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 3 127.0.0.1 >nul & rmdir /s /q \"" + InstallDir + "\"")
-                    { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
-                Console.WriteLine("WinDock stopped; taskbar restored; autostart, Start Menu shortcut and program files removed.");
+                Console.WriteLine("WinDock stopped. Settings and unrelated files were kept.");
                 if (ui) MessageBox.Show("WinDock has been removed.", "Uninstall WinDock", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return 0;
             }

@@ -25,6 +25,10 @@ namespace WinDock
             var m = Menus.Create();
             switch (it.Kind)
             {
+                case DockKind.Overview:
+                    Menus.Item(m, "Show windows", Overview.Open);
+                    Menus.Item(m, "Remove Overview from Dock", () => { cfg.SetBool("dock-overview", false); RebuildItems(); App.SettingsChanged(); });
+                    break;
                 case DockKind.Launcher:
                     Menus.Item(m, "Show All Apps", App.OpenLauncher);
                     Menus.Sep(m);
@@ -164,7 +168,11 @@ namespace WinDock
             url = url.Trim();
             if (!url.Contains("://")) url = "https://" + url;
             Uri u;
-            if (!Uri.TryCreate(url, UriKind.Absolute, out u) || (u.Scheme != "http" && u.Scheme != "https")) return;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out u) || SiteIcons.Host(url) == null)
+            {
+                MessageBox.Show("Enter an HTTP or HTTPS address without a username or password.", "WinDock");
+                return;
+            }
             AddPin(url, u.Host.StartsWith("www.") ? u.Host.Substring(4) : u.Host);
         }
     }
