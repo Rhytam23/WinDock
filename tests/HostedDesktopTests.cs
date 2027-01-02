@@ -120,6 +120,86 @@ namespace WinDock.Tests
         static bool Marker(string name) { return File.Exists(Path.Combine(Config.Dir, name + ".txt")); }
         static bool NoMarkers() { return !Marker("taskbar-hidden") && !Marker("appbar-hwnd") && !Marker("appbar-top"); }
 
+        // Only report measurements of the solid test surface. No screen images leave the VM.
+        static int TestPixels(Rectangle region, Bitmap frame, Graphics graphics)
+        {
+            graphics.CopyFromScreen(region.Location, Point.Empty, region.Size);
+            int pixels = 0;
+            for (int y = 1; y < region.Height; y += 6)
+                for (int x = 1; x < region.Width; x += 6)
+                {
+                    var pixel = frame.GetPixel(x, y);
+                    if (pixel.R > 100 && pixel.B > 100 && pixel.G < 60) pixels++;
+                }
+            return pixels;
+        }
+
+        static void CheckMotion(Form sample, Rectangle area, bool reverse)
+        {
+            var target = new RectangleF(area.Right - 72, area.Bottom - 56, 40, 40);
+            var counts = new List<int>();
+            using (var frame = new Bitmap(area.Width, area.Height))
+            using (var g = Graphics.FromImage(frame))
+            {
+                int start = TestPixels(area, frame, g);
+                if (reverse) Effects.Restore(sample.Handle, target, App.Cfg);
+                else Effects.Minimize(sample.Handle, target, App.Cfg);
+                var clock = Stopwatch.StartNew();
+                while (clock.ElapsedMilliseconds < 950)
+                {
+                    Application.DoEvents();
+                    counts.Add(TestPixels(area, frame, g));
+                    Thread.Sleep(12);
+                }
+                int finish = counts.Last();
+                int full = Math.Max(start, finish);
+                int middle = counts.Where(c => c > full * .1 && c < full * .9).Distinct().Count();
+                string operation = reverse ? "restore" : "minimize";
+                Console.WriteLine("DESKTOP genie " + operation + " pixel samples " + start + " to " + finish + ", intermediate sizes " + middle);
+                ExpectLive(full > 200 && (reverse ? finish > start * 4 : start > finish * 4), operation + " reaches expected visible size");
+                ExpectLive(middle >= 2, operation + " shows intermediate animation frames");
+                ExpectLive(Native.IsIconic(sample.Handle) != reverse, operation + " reaches expected native window state");
+            }
+        }
+
+        static void Test_ZHostedMotion()
+        {
+            if (!HostedDesktop) return;
+            App.Cfg = new Config();
+            App.Cfg.Parse("minimize-effect = genie");
+            Theme.Cfg = App.Cfg;
+            var area = new Rectangle(60, 60, 560, 400);
+            using (var backdrop = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = area, BackColor = Color.Black })
+            using (var sample = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(80, 80, 320, 200), BackColor = Color.Magenta })
+            {
+                backdrop.Show();
+                sample.Show();
+                sample.Activate();
+                sample.Refresh();
+                Application.DoEvents();
+                Thread.Sleep(200);
+                CheckMotion(sample, area, false);
+                CheckMotion(sample, area, true);
+            }
+        }
+
+        static void Observe(string step, Process dock)
+        {
+            IntPtr fg = Native.GetForegroundWindow();
+            int pid; Native.GetWindowThreadProcessId(fg, out pid);
+            string name = "unknown";
+            try { using (var p = Process.GetProcessById(pid)) name = p.ProcessName; } catch (ArgumentException) { }
+            Console.WriteLine("DESKTOP " + step + " fg=" + name + " class=" + Native.ClassName(fg) +
+                " rect=" + BoundsOf(fg) + " area=" + WorkArea() + " top=" + Marker("appbar-top") +
+                " bottom=" + Marker("appbar-hwnd") + " visible docks=" + WindowsOf(dock, "WinDock Dock").Count);
+        }
+
+        static bool Rounded(IntPtr handle)
+        {
+            int value;
+            return Native.DwmGetWindowAttribute(handle, Native.DWMWA_WINDOW_CORNER_PREFERENCE, out value, 4) == 0 && value == 2;
+        }
+
         static void Test_ZHostedOverlays()
         {
             if (!HostedDesktop) return;
@@ -135,6 +215,7 @@ namespace WinDock.Tests
                 settings.Show();
                 settings.Refresh();
                 ExpectLive(settings.Visible && Native.IsWindowVisible(settings.Handle), "Settings renders on the hosted desktop");
+                ExpectLive(Rounded(settings.Handle), "DWM accepts rounded corners on Settings");
                 launcher.Open();
                 var query = launcher.Controls.OfType<TextBox>().Single();
                 query.Text = "calculator";
@@ -193,21 +274,50 @@ namespace WinDock.Tests
                         var rect = BoundsOf(WindowsOf(dock, "WinDock Dock").Single());
                         Console.WriteLine("DESKTOP dock bounds=" + rect);
                         ExpectLive(rect.Width > 0 && rect.Height > 0, "dock has nonempty bounds");
+                        Thread.Sleep(1700);
+                        Observe("after initialization", dock);
+                        using (var sample = new Form { Text = "Desktop test window", StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(80, 80, 400, 250) })
+                        {
+                            sample.Show();
+                            Apps.Activate(sample.Handle);
+                            Until(() => Native.GetForegroundWindow() == sample.Handle, 2500);
+                            Until(() => WindowsOf(dock, "WinDock Dock").Count == 1 && Marker("appbar-top"), 3000);
+                            Observe("normal window", dock);
+                            if (shell != IntPtr.Zero)
+                            {
+                                sample.WindowState = FormWindowState.Maximized;
+                                ExpectLive(Until(() => Native.IsZoomed(sample.Handle) && Marker("appbar-top") && WindowsOf(dock, "WinDock Dock").Count == 1), "maximized app keeps the dock and menu bar");
+                                sample.WindowState = FormWindowState.Normal;
+                                sample.FormBorderStyle = FormBorderStyle.None;
+                                sample.Bounds = Screen.PrimaryScreen.Bounds;
+                                sample.Activate();
+                                ExpectLive(Until(() => Native.GetForegroundWindow() == sample.Handle && !Marker("appbar-top") && !Marker("appbar-hwnd") && WindowsOf(dock, "WinDock Dock").Count == 0), "borderless fullscreen app releases both edges");
+                                Observe("fullscreen window", dock);
+                                sample.Bounds = new Rectangle(80, 80, 400, 250);
+                                ExpectLive(Until(() => Marker("appbar-top") && Marker("appbar-hwnd") && WindowsOf(dock, "WinDock Dock").Count == 1), "leaving fullscreen restores both edges");
+                                Observe("after fullscreen", dock);
+                            }
+                        }
+                        Observe("after closing sample", dock);
                         if (shell != IntPtr.Zero)
                         {
                             ExpectLive(Until(() => Marker("taskbar-hidden") && !Native.IsWindowVisible(shell)), "original taskbar hidden with recovery marker");
                             ExpectLive(Until(() => Marker("appbar-top") && Marker("appbar-hwnd") && WorkArea().Top > before.Top && WorkArea().Bottom < before.Bottom),
                                 "top and bottom work area reservations active");
                         }
+                        Observe("before second launch", dock);
                         ExpectLive(RunSwitch("") && Until(() => WindowsOf(dock, "WinDock Settings").Count == 1), "second launch opens Settings in original process");
-                        ExpectLive(WindowsOf(dock, "WinDock Dock").Count == 1, "no duplicate dock");
+                        Observe("after second launch", dock);
+                        ExpectLive(Until(() => WindowsOf(dock, "WinDock Dock").Count == 1, 2500), "no duplicate dock");
                         foreach (var window in WindowsOf(dock, "WinDock Settings")) Native.PostMessage(window, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
                         ExpectLive(Until(() => WindowsOf(dock, "WinDock Settings").Count == 0) && !dock.HasExited, "closing Settings keeps dock running");
+                        Observe("after closing Settings", dock);
                         var initial = File.ReadAllText(Config.FilePath);
                         Config.WriteText(Config.FilePath, initial + "\r\ndock-size = 80\r\nhide-taskbar = off\r\nmenu-bar = off\r\n");
                         ExpectLive(Until(() => WindowsOf(dock, "WinDock Dock").Any(h => BoundsOf(h).Height > rect.Height)), "live size change increases dock height");
                         if (shell != IntPtr.Zero)
                             ExpectLive(Until(() => !Marker("appbar-top") && !Marker("taskbar-hidden") && Native.IsWindowVisible(shell) && AutoHide(shell) == state), "live toggle restores taskbar and releases menu bar");
+                        Observe("after resize", dock);
                         Config.WriteText(Config.FilePath, initial);
                         ExpectLive(Until(() => WindowsOf(dock, "WinDock Dock").Any(h => BoundsOf(h).Height == rect.Height)), "live size change reverses");
                         if (shell != IntPtr.Zero)
@@ -219,6 +329,20 @@ namespace WinDock.Tests
                                 ExpectLive(Until(() => WindowsOf(files, "WinDock Files").Count == 1), "Files opens in a separate process");
                                 ExpectLive(Until(() => DisplaysFolder(files, "tests")), "first Files window displays requested directory");
                                 ExpectLive(RunSwitch("--files \"" + Path.GetFullPath("src") + "\"") && Until(() => DisplaysFolder(files, "src")), "another folder replaces the displayed folder in the same Files window");
+                                var first = WindowsOf(files, "WinDock Files").Single();
+                                ExpectLive(Rounded(first), "DWM accepts rounded corners on Files");
+                                Apps.Activate(first);
+                                if (Until(() => Native.GetForegroundWindow() == first, 3000))
+                                {
+                                    SendKeys.SendWait("^n");
+                                    ExpectLive(Until(() => WindowsOf(files, "WinDock Files").Count == 2, 4000), "simulated Ctrl+N opens a second Files window");
+                                    if (WindowsOf(files, "WinDock Files").Contains(Native.GetForegroundWindow()))
+                                    {
+                                        SendKeys.SendWait("^w");
+                                        ExpectLive(Until(() => WindowsOf(files, "WinDock Files").Count == 1, 4000), "simulated Ctrl+W closes only the active Files window");
+                                    }
+                                }
+                                else Console.WriteLine("DESKTOP SKIP Files shortcut check without foreground focus");
                                 foreach (var window in WindowsOf(files, "WinDock Files")) Native.PostMessage(window, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
                                 ExpectLive(files.WaitForExit(6000) && files.ExitCode == 0 && !dock.HasExited, "Files exits without closing the dock");
                             }
