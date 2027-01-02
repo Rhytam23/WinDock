@@ -58,6 +58,28 @@ namespace WinDock.Tests
             return result;
         }
 
+        delegate bool ChildCallback(IntPtr hwnd, IntPtr data);
+        [DllImport("user32.dll")]
+        static extern bool EnumChildWindows(IntPtr parent, ChildCallback callback, IntPtr data);
+        [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode)]
+        static extern IntPtr ReadControl(IntPtr hwnd, int message, IntPtr count, System.Text.StringBuilder text, uint flags, uint timeout, out IntPtr result);
+
+        static bool DisplaysFolder(Process files, string folder)
+        {
+            var windows = WindowsOf(files, "WinDock Files");
+            if (windows.Count != 1) return false;
+            bool found = false;
+            EnumChildWindows(windows[0], (h, data) =>
+            {
+                var text = new System.Text.StringBuilder(512);
+                IntPtr result;
+                ReadControl(h, 0x000D, (IntPtr)text.Capacity, text, 2, 300, out result);
+                found = text.ToString().Equals(Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase);
+                return !found;
+            }, IntPtr.Zero);
+            return found;
+        }
+
         static Rectangle BoundsOf(IntPtr handle)
         {
             RECT r;
@@ -195,14 +217,16 @@ namespace WinDock.Tests
                             try
                             {
                                 ExpectLive(Until(() => WindowsOf(files, "WinDock Files").Count == 1), "Files opens in a separate process");
-                                ExpectLive(RunSwitch("--files \"" + Path.GetFullPath("src") + "\"") && Until(() => WindowsOf(files, "WinDock Files").Count == 2), "another folder opens in same Files process");
+                                ExpectLive(Until(() => DisplaysFolder(files, "tests")), "first Files window displays requested directory");
+                                ExpectLive(RunSwitch("--files \"" + Path.GetFullPath("src") + "\"") && Until(() => DisplaysFolder(files, "src")), "another folder replaces the displayed folder in the same Files window");
                                 foreach (var window in WindowsOf(files, "WinDock Files")) Native.PostMessage(window, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
                                 ExpectLive(files.WaitForExit(6000) && files.ExitCode == 0 && !dock.HasExited, "Files exits without closing the dock");
                             }
                             finally { EndChild(files); }
                         }
                         ExpectLive(RunSwitch("/quit") && dock.WaitForExit(6000) && dock.ExitCode == 0, "graceful quit with exit code zero");
-                        ExpectLive(Until(NoMarkers), "graceful quit leaves no recovery markers");
+                        Console.WriteLine("DESKTOP markers after normal exit: taskbar=" + Marker("taskbar-hidden") + " top=" + Marker("appbar-top") + " bottom=" + Marker("appbar-hwnd"));
+                        ExpectLive(Until(NoMarkers, 1000), "graceful quit leaves no recovery markers");
                         if (shell != IntPtr.Zero) ExpectLive(Until(() => WorkArea() == before && AutoHide(shell) == state && Native.IsWindowVisible(shell)), "normal exit restores taskbar and work area");
                     }
                     finally { EndChild(dock); }
