@@ -61,6 +61,7 @@ namespace WinDock
         double leaveSince = -1;
         bool fullscreenHidden;
         bool appBarRegistered;
+        bool shuttingDown;
         public bool Suppressed { get { return !cfg.GetBool("dock-show", true) || fullscreenHidden; } }
 
         WinEventProc winEventProc;
@@ -152,6 +153,8 @@ namespace WinDock
 
         void UpdateAppBar()
         {
+            // Restoring the taskbar can trigger another layout pass after ABM_REMOVE.
+            if (shuttingDown) return;
             bool want = !Suppressed && !cfg.GetBool("dock-autohide", false);
             var abd = new APPBARDATA(); abd.cbSize = Marshal.SizeOf(abd); abd.hWnd = Backdrop.Handle;
             if (want && !appBarRegistered)
@@ -236,6 +239,7 @@ namespace WinDock
 
         public void OnAppBarNotify(int code, IntPtr lParam)
         {
+            if (shuttingDown) return;
             if (code == Native.ABN_POSCHANGED) { UpdateAppBar(); Wake(); }
             else if (code == Native.ABN_FULLSCREENAPP) { CheckFullscreen(); }
         }
@@ -1119,6 +1123,8 @@ namespace WinDock
 
         public void Shutdown()
         {
+            if (shuttingDown) return;
+            shuttingDown = true;
             animTimer.Stop(); slowTimer.Stop(); edgeTimer.Stop(); refreshDebounce.Stop();
             if (hookFg != IntPtr.Zero) Native.UnhookWinEvent(hookFg);
             if (hookShow != IntPtr.Zero) Native.UnhookWinEvent(hookShow);

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed a shutdown issue that could leave a dock recovery file behind after a normal exit.
+
 - Reject damaged ZIP entries before restoring settings and report damaged taskbar recovery files.
 - Preserve pins with literal hashes or separators, keep duplicate pins independent and use the configured Downloads folder.
 - Keep the selected search result during background scans, skip mapped network drives and recognise modifiers held before the Windows key.

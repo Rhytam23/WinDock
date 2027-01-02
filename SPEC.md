@@ -54,6 +54,8 @@ Each section below ends with **acceptance checks**: things a tester can do to co
   empty install folder. User settings in `%APPDATA%\WinDock` are kept unless the user deletes them.
 - **Single instance**: starting it again while running does nothing harmful (focuses Settings or is ignored).
 - **Quit** from the System menu or Settings. Quitting restores the taskbar and undoes window changes.
+  Once shutdown begins, layout notifications cannot reserve the dock edge again. A successful quit
+  removes the saved handles for both reserved edges.
 - `WinDock.exe /restore` asks any running dock to quit first, restores the taskbar and releases both
   reserved screen edges. It reports failure if the dock cannot quit or the original auto-hide flag cannot
   be restored. A failed restoration retains the recovery file for retry. The running dock also remembers
