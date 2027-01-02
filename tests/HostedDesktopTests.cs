@@ -174,8 +174,10 @@ namespace WinDock.Tests
             using (var sample = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(80, 80, 320, 200), BackColor = Color.Magenta })
             {
                 backdrop.Show();
+                backdrop.TopMost = true;
+                sample.TopMost = true;
                 sample.Show();
-                Apps.Activate(sample.Handle);
+                FocusTestWindow(sample.Handle);
                 sample.Refresh();
                 Application.DoEvents();
                 Thread.Sleep(200);
@@ -250,6 +252,38 @@ namespace WinDock.Tests
             }
         }
 
+        [DllImport("user32.dll", EntryPoint = "mouse_event")]
+        static extern void MouseEvent(uint flags, uint x, uint y, uint data, UIntPtr info);
+
+        static bool FocusTestWindow(IntPtr window)
+        {
+            if (Native.GetForegroundWindow() == window) return true;
+            IntPtr fg = Native.GetForegroundWindow();
+            int pid;
+            Native.GetWindowThreadProcessId(fg, out pid);
+            try
+            {
+                using (var front = Process.GetProcessById(pid))
+                    if (front.ProcessName == "SearchHost") SendKeys.SendWait("{ESC}");
+            }
+            catch (ArgumentException) { }
+            Native.SetWindowPos(window, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE);
+            Apps.Activate(window);
+            if (Until(() => Native.GetForegroundWindow() == window, 350)) return true;
+            var bounds = BoundsOf(window);
+            var pt = new Point(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2);
+            Cursor.Position = pt;
+            Thread.Sleep(120);
+            var actual = Native.CursorPos();
+            var hit = Native.WindowFromPoint(new POINT(actual.X, actual.Y));
+            if (Native.GetAncestor(hit, Native.GA_ROOT) == window)
+            {
+                MouseEvent(2, 0, 0, 0, UIntPtr.Zero);
+                MouseEvent(4, 0, 0, 0, UIntPtr.Zero);
+            }
+            return Until(() => Native.GetForegroundWindow() == window, 2000);
+        }
+
         static bool FullScreenHost(IntPtr h)
         {
             if (h == IntPtr.Zero || Native.ClassName(h) != "Windows.UI.Core.CoreWindow" ||
@@ -313,8 +347,7 @@ namespace WinDock.Tests
                         using (var sample = new Form { Text = "Desktop test window", StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(80, 80, 400, 250) })
                         {
                             sample.Show();
-                            Apps.Activate(sample.Handle);
-                            Until(() => Native.GetForegroundWindow() == sample.Handle, 2500);
+                            ExpectLive(FocusTestWindow(sample.Handle), "normal test window receives foreground focus");
                             Until(() => WindowsOf(dock, "WinDock Dock").Count == 1 && Marker("appbar-top"), 3000);
                             Observe("normal window", dock);
                             if (shell != IntPtr.Zero)
@@ -324,7 +357,7 @@ namespace WinDock.Tests
                                 sample.WindowState = FormWindowState.Normal;
                                 sample.FormBorderStyle = FormBorderStyle.None;
                                 sample.Bounds = Screen.PrimaryScreen.Bounds;
-                                Apps.Activate(sample.Handle);
+                                FocusTestWindow(sample.Handle);
                                 ExpectLive(Until(() => Native.GetForegroundWindow() == sample.Handle && !Marker("appbar-top") && !Marker("appbar-hwnd") && WindowsOf(dock, "WinDock Dock").Count == 0), "borderless fullscreen app releases both edges");
                                 Observe("fullscreen window", dock);
                                 sample.Bounds = new Rectangle(80, 80, 400, 250);
@@ -365,18 +398,19 @@ namespace WinDock.Tests
                                 ExpectLive(RunSwitch("--files \"" + Path.GetFullPath("src") + "\"") && Until(() => DisplaysFolder(files, "src")), "another folder replaces the displayed folder in the same Files window");
                                 var first = WindowsOf(files, "WinDock Files").Single();
                                 ExpectLive(Rounded(first), "DWM accepts rounded corners on Files");
-                                Apps.Activate(first);
-                                if (Until(() => Native.GetForegroundWindow() == first, 3000))
+                                if (FocusTestWindow(first))
                                 {
                                     SendKeys.SendWait("^n");
                                     ExpectLive(Until(() => WindowsOf(files, "WinDock Files").Count == 2, 4000), "simulated Ctrl+N opens a second Files window");
-                                    if (WindowsOf(files, "WinDock Files").Contains(Native.GetForegroundWindow()))
+                                    var next = WindowsOf(files, "WinDock Files").FirstOrDefault(h => h != first);
+                                    if (next != IntPtr.Zero && FocusTestWindow(next))
                                     {
                                         SendKeys.SendWait("^w");
                                         ExpectLive(Until(() => WindowsOf(files, "WinDock Files").Count == 1, 4000), "simulated Ctrl+W closes only the active Files window");
                                     }
+                                    else ExpectLive(false, "second Files window receives foreground focus");
                                 }
-                                else Console.WriteLine("DESKTOP SKIP Files shortcut check without foreground focus");
+                                else ExpectLive(false, "Files receives foreground focus");
                                 foreach (var window in WindowsOf(files, "WinDock Files")) Native.PostMessage(window, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
                                 ExpectLive(files.WaitForExit(6000) && files.ExitCode == 0 && !dock.HasExited, "Files exits without closing the dock");
                             }
