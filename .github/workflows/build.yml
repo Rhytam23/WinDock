@@ -23,7 +23,7 @@ jobs:
         run: python3 tools/check_repo.py
 
   build:
-    runs-on: windows-latest
+    runs-on: windows-11-arm
     steps:
       - uses: actions/checkout@v7
 
