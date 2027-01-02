@@ -360,6 +360,10 @@ described in the target design below are outside this build.
 
 ### 11.1 Look and layout
 
+Settings opens centered in the usable area of the display under the pointer. When display scaling changes,
+it keeps the suggested position and size within the destination work area, including on displays to the left
+or above the primary display.
+
 A dark (or light, following the theme) window in the style of the macOS "System Settings" app, about
 560 × 620 px at 100% scaling, opened from the System menu, the dock's right-click menu or the tray.
 

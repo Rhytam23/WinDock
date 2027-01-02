@@ -1,9 +1,30 @@
 using System.Linq;
+using System.Drawing;
 
 namespace WinDock.Tests
 {
     public static partial class Program
     {
+        static void Test_SettingsPlacement()
+        {
+            Size minimum;
+            var normal = new Rectangle(0, 32, 1920, 960);
+            Equal(new Rectangle(630, 192, 660, 640), SettingsWindow.FitToScreen(normal, 1, null, out minimum), "center on opening");
+            var moved = new Rectangle(400, 90, 700, 610);
+            Equal(moved, SettingsWindow.FitToScreen(normal, 1, moved, out minimum), "respect valid suggested position");
+            foreach (var area in new[] { new Rectangle(1536, 72, 1366, 666), new Rectangle(-1920, 32, 1920, 980),
+                new Rectangle(0, -1080, 1920, 966), new Rectangle(-1080, -400, 1080, 1820) })
+            foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
+            {
+                var opening = SettingsWindow.FitToScreen(area, scale, null, out minimum);
+                Check(area.Contains(opening), "opening within target display at " + scale);
+                Check(minimum.Width <= opening.Width && minimum.Height <= opening.Height, "minimum size fits");
+                var suggested = new Rectangle(area.Right - 120, area.Top - 90, 900, 840);
+                var relocated = SettingsWindow.FitToScreen(area, scale, suggested, out minimum);
+                Check(area.Contains(relocated), "DPI change keeps title bar and window on screen");
+            }
+        }
+
         static void Test_DesktopSettings()
         {
             App.Cfg = new Config();

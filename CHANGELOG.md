@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep Settings within the usable screen area when it opens or moves between displays with different scaling.
+
 - Fixed a shutdown issue that could leave a dock recovery file behind after a normal exit.
 
 - Reject damaged ZIP entries before restoring settings and report damaged taskbar recovery files.

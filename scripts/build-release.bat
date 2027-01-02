@@ -1,5 +1,5 @@
 @echo off
-rem Builds the public release files into dist\ (no SDK needed, only the C# compiler that ships with Windows):
+rem Builds the public release files into dist\. Optional /signed requires SignTool and an installed certificate.
 rem   WinDock-Setup-<version>.exe     installer for end users (per user, no admin)
 rem   WinDock-<version>-portable.zip  WinDock.exe + Install.bat / Uninstall.bat
 rem   SHA256SUMS.txt                  checksums of both
@@ -7,7 +7,17 @@ rem Nothing is installed or run here.
 setlocal
 rem This file lives in scripts\, so the project root is one folder up.
 cd /d "%~dp0.."
+set "SIGN="
+if /i "%~1"=="/signed" set "SIGN=1"
+if not "%~1"=="" if not defined SIGN exit /b 2
+if not "%~2"=="" exit /b 2
+if defined SIGN (
+  call "%~dp0sign-release.bat" /check || exit /b 1
+)
 call "%~dp0build.bat" || exit /b 1
+if defined SIGN (
+  call "%~dp0sign-release.bat" bin\WinDock.exe || exit /b 1
+)
 
 set CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe
 if not exist "%CSC%" set CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe
@@ -30,7 +40,11 @@ rem Setup's own version info = WinDock's version
 
 set ICON=
 if exist obj\windock.ico set ICON=/win32icon:obj\windock.ico
-"%CSC%" /nologo /codepage:65001 /target:winexe /platform:anycpu /optimize+ /out:dist\WinDock-Setup-%VER%.exe /win32manifest:installer\setup.manifest %ICON% /resource:bin\WinDock.exe,WinDock.exe /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll installer\Setup.cs obj\SetupVersion.cs || exit /b 1
+"%CSC%" /nologo /codepage:65001 /target:winexe /platform:anycpu /optimize+ /out:obj\WinDock-Setup-%VER%.exe /win32manifest:installer\setup.manifest %ICON% /resource:bin\WinDock.exe,WinDock.exe /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll installer\Setup.cs obj\SetupVersion.cs || exit /b 1
+if defined SIGN (
+  call "%~dp0sign-release.bat" obj\WinDock-Setup-%VER%.exe || exit /b 1
+)
+copy /y obj\WinDock-Setup-%VER%.exe dist\WinDock-Setup-%VER%.exe >nul || exit /b 1
 echo Built dist\WinDock-Setup-%VER%.exe
 rem the same file without a version number, so ".../releases/latest/download/WinDock-Setup.exe" always works
 copy /y dist\WinDock-Setup-%VER%.exe dist\WinDock-Setup.exe >nul || exit /b 1

@@ -1,7 +1,8 @@
 # WinDock for Windows 11 x64
 
 Extract the entire ZIP before using it. Keep the bin folder next to the two batch files. No administrator
-account is needed. This build is unsigned. Check the ZIP against the SHA256SUMS.txt supplied with this
+account is needed. Standard builds are unsigned. For signed builds, check the publisher in the executable's
+Digital Signatures tab under Properties. Check the ZIP against the SHA256SUMS.txt supplied with this
 exact build. If the digest differs or your device blocks the app, stop and contact the distributor.
 
 ## Try it without installing

@@ -38,6 +38,27 @@ namespace WinDock
 
         const float SidebarW = 190, TopBar = 64, LogicalW = 660, LogicalH = 640;
 
+        internal static Rectangle FitToScreen(Rectangle area, float dpi, Rectangle? suggested, out Size minimum)
+        {
+            minimum = new Size(Math.Min(area.Width, (int)(500 * dpi)), Math.Min(area.Height, (int)(420 * dpi)));
+            int width = suggested.HasValue ? suggested.Value.Width : (int)(LogicalW * dpi);
+            int height = suggested.HasValue ? suggested.Value.Height : (int)(LogicalH * dpi);
+            width = Math.Max(minimum.Width, Math.Min(area.Width, width));
+            height = Math.Max(minimum.Height, Math.Min(area.Height, height));
+            int x = suggested.HasValue ? suggested.Value.Left : area.Left + (area.Width - width) / 2;
+            int y = suggested.HasValue ? suggested.Value.Top : area.Top + (area.Height - height) / 2;
+            return new Rectangle(Math.Max(area.Left, Math.Min(x, area.Right - width)),
+                Math.Max(area.Top, Math.Min(y, area.Bottom - height)), width, height);
+        }
+
+        void PlaceOnScreen(Rectangle area, Rectangle? suggested)
+        {
+            Size minimum;
+            var bounds = FitToScreen(area, scale, suggested, out minimum);
+            MinimumSize = minimum;
+            Bounds = bounds;
+        }
+
         public SettingsWindow(List<SettingsPage> pages)
         {
             this.pages = pages;
@@ -51,10 +72,7 @@ namespace WinDock
             SetStyle(ControlStyles.ResizeRedraw | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
             var c = Native.CursorPos();
             scale = Native.MonitorScale(Native.MonitorFromPoint(new POINT(c.X, c.Y), Native.MONITOR_DEFAULTTONEAREST));
-            var wa = Screen.FromPoint(c).WorkingArea;
-            int w = (int)(LogicalW * scale), h = (int)(LogicalH * scale);
-            Bounds = new Rectangle(wa.Left + (wa.Width - w) / 2, wa.Top + (wa.Height - h) / 2, w, h);
-            MinimumSize = new Size((int)(500 * scale), (int)(420 * scale));
+            PlaceOnScreen(Screen.FromPoint(c).WorkingArea, null);
             pal = Theme.Current;
 
             search.BorderStyle = BorderStyle.None;
@@ -122,8 +140,8 @@ namespace WinDock
                 scale = (m.WParam.ToInt32() & 0xffff) / 96f;
                 var r = (RECT)Marshal.PtrToStructure(m.LParam, typeof(RECT));
                 ApplyThemeToControls();
-                Bounds = r.ToRectangle();
-                MinimumSize = new Size((int)(500 * scale), (int)(420 * scale));
+                var suggested = r.ToRectangle();
+                PlaceOnScreen(Screen.FromRectangle(suggested).WorkingArea, suggested);
                 Invalidate();
                 return;
             }

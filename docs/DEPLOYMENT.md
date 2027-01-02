@@ -42,5 +42,17 @@ stylesheet and script links so that browsers fetch new files after an update.
 
 ## Code signing
 
-WinDock is not code-signed, so Windows SmartScreen may warn about the download. The README explains how users can
-check the checksum against `SHA256SUMS.txt`.
+The default build and the hosted workflow produce unsigned files. For a signed local release, use
+the Windows SDK developer command prompt with SignTool on PATH. Install a publicly trusted code-signing
+certificate with an accessible private key in the current user's Personal store. Keep private keys,
+passwords and tokens out of the repository.
+
+Set `WINDOCK_SIGN_CERT` to the 40-character certificate thumbprint and `WINDOCK_TIMESTAMP_URL` to the
+issuer's RFC 3161 timestamp service in that shell. Run `scripts\build-release.bat /signed` followed by
+`python tools\check_release.py`. Distribute only the output of a successful build and verification.
+An unsuccessful attempt can leave files from an older build in `dist`.
+
+The signed build checks the certificate first, signs and timestamps the app before embedding it, then
+signs and timestamps the installer before copying the alias and calculating checksums. Both signatures
+must verify with the selected identity. The thumbprint selects the certificate. File and timestamp
+digests use SHA-256. An unsigned rebuild replaces the signed output, so keep verified releases separate.
