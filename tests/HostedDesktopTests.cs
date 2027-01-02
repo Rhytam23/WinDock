@@ -168,13 +168,14 @@ namespace WinDock.Tests
             App.Cfg = new Config();
             App.Cfg.Parse("minimize-effect = genie");
             Theme.Cfg = App.Cfg;
+            PrepareDesktop();
             var area = new Rectangle(60, 60, 560, 400);
             using (var backdrop = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = area, BackColor = Color.Black })
             using (var sample = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(80, 80, 320, 200), BackColor = Color.Magenta })
             {
                 backdrop.Show();
                 sample.Show();
-                sample.Activate();
+                Apps.Activate(sample.Handle);
                 sample.Refresh();
                 Application.DoEvents();
                 Thread.Sleep(200);
@@ -249,6 +250,37 @@ namespace WinDock.Tests
             }
         }
 
+        static bool FullScreenHost(IntPtr h)
+        {
+            if (h == IntPtr.Zero || Native.ClassName(h) != "Windows.UI.Core.CoreWindow" ||
+                !BoundsOf(h).Contains(Screen.PrimaryScreen.Bounds)) return false;
+            int pid;
+            Native.GetWindowThreadProcessId(h, out pid);
+            try
+            {
+                using (var owner = Process.GetProcessById(pid))
+                    return owner.ProcessName.Equals("WWAHost", StringComparison.OrdinalIgnoreCase);
+            }
+            catch (ArgumentException) { return false; }
+        }
+
+        static void PrepareDesktop()
+        {
+            // The hosted image may start with a fullscreen Windows welcome screen.
+            // Request a normal window close, without answering any setup prompts.
+            var front = Native.GetForegroundWindow();
+            if (!FullScreenHost(front)) return;
+            Console.WriteLine("DESKTOP fullscreen host present, requesting close");
+            Native.PostMessage(front, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+            if (!Until(() => !FullScreenHost(Native.GetForegroundWindow()), 3000))
+            {
+                if (Native.GetForegroundWindow() == front && FullScreenHost(front))
+                    Native.ShowWindowAsync(front, Native.SW_MINIMIZE);
+                Until(() => !FullScreenHost(Native.GetForegroundWindow()), 3000);
+            }
+            Console.WriteLine("DESKTOP host still fullscreen=" + FullScreenHost(Native.GetForegroundWindow()));
+        }
+
         static void Test_ZHostedDock()
         {
             if (!HostedDesktop) return;
@@ -256,6 +288,7 @@ namespace WinDock.Tests
                 throw new Exception("Expected a clean disposable GitHub runner");
             using (var build = Process.Start(new ProcessStartInfo("cmd.exe", @"/d /c scripts\build.bat") { UseShellExecute = false }))
                 if (!build.WaitForExit(60000) || build.ExitCode != 0) throw new Exception("Could not build desktop app");
+            PrepareDesktop();
             var shell = Native.FindWindow("Shell_TrayWnd", null);
             var before = WorkArea();
             var state = shell == IntPtr.Zero ? -1 : AutoHide(shell);
@@ -276,6 +309,7 @@ namespace WinDock.Tests
                         ExpectLive(rect.Width > 0 && rect.Height > 0, "dock has nonempty bounds");
                         Thread.Sleep(1700);
                         Observe("after initialization", dock);
+                        PrepareDesktop();
                         using (var sample = new Form { Text = "Desktop test window", StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(80, 80, 400, 250) })
                         {
                             sample.Show();
@@ -290,7 +324,7 @@ namespace WinDock.Tests
                                 sample.WindowState = FormWindowState.Normal;
                                 sample.FormBorderStyle = FormBorderStyle.None;
                                 sample.Bounds = Screen.PrimaryScreen.Bounds;
-                                sample.Activate();
+                                Apps.Activate(sample.Handle);
                                 ExpectLive(Until(() => Native.GetForegroundWindow() == sample.Handle && !Marker("appbar-top") && !Marker("appbar-hwnd") && WindowsOf(dock, "WinDock Dock").Count == 0), "borderless fullscreen app releases both edges");
                                 Observe("fullscreen window", dock);
                                 sample.Bounds = new Rectangle(80, 80, 400, 250);
