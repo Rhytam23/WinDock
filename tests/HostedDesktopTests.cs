@@ -124,9 +124,14 @@ namespace WinDock.Tests
         static int TestPixels(Rectangle region, Bitmap frame, Graphics graphics)
         {
             graphics.CopyFromScreen(region.Location, Point.Empty, region.Size);
+            return ColorSamples(frame);
+        }
+
+        static int ColorSamples(Bitmap frame)
+        {
             int pixels = 0;
-            for (int y = 1; y < region.Height; y += 6)
-                for (int x = 1; x < region.Width; x += 6)
+            for (int y = 1; y < frame.Height; y += 10)
+                for (int x = 1; x < frame.Width; x += 10)
                 {
                     var pixel = frame.GetPixel(x, y);
                     if (pixel.R > 100 && pixel.B > 100 && pixel.G < 60) pixels++;
@@ -138,6 +143,7 @@ namespace WinDock.Tests
         {
             var target = new RectangleF(area.Right - 72, area.Bottom - 56, 40, 40);
             var counts = new List<int>();
+            var drawn = new List<int>();
             using (var frame = new Bitmap(area.Width, area.Height))
             using (var g = Graphics.FromImage(frame))
             {
@@ -148,14 +154,20 @@ namespace WinDock.Tests
                 while (clock.ElapsedMilliseconds < 950)
                 {
                     Application.DoEvents();
+                    var effect = Application.OpenForms.OfType<LayeredForm>().FirstOrDefault();
+                    if (effect != null && effect.Surface.Bitmap != null)
+                        drawn.Add(ColorSamples(effect.Surface.Bitmap));
                     counts.Add(TestPixels(area, frame, g));
-                    Thread.Sleep(12);
+                    Thread.Sleep(5);
                 }
                 int finish = counts.Last();
                 int full = Math.Max(start, finish);
                 int middle = counts.Where(c => c > full * .1 && c < full * .9).Distinct().Count();
                 string operation = reverse ? "restore" : "minimize";
                 Console.WriteLine("DESKTOP genie " + operation + " pixel samples " + start + " to " + finish + ", intermediate sizes " + middle);
+                Console.WriteLine("DESKTOP renderer " + operation + " pixel samples " + string.Join(",", drawn.Take(50)));
+                Console.WriteLine("DESKTOP display " + operation + " pixel samples " + string.Join(",", counts.Take(50)));
+                ExpectLive(drawn.Distinct().Count() >= 3, operation + " generates multiple render sizes");
                 ExpectLive(full > 200 && (reverse ? finish > start * 4 : start > finish * 4), operation + " reaches expected visible size");
                 ExpectLive(middle >= 2, operation + " shows intermediate animation frames");
                 ExpectLive(Native.IsIconic(sample.Handle) != reverse, operation + " reaches expected native window state");
@@ -174,10 +186,9 @@ namespace WinDock.Tests
             using (var sample = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(80, 80, 320, 200), BackColor = Color.Magenta })
             {
                 backdrop.Show();
-                backdrop.TopMost = true;
-                sample.TopMost = true;
                 sample.Show();
                 FocusTestWindow(sample.Handle);
+                sample.TopMost = false;
                 sample.Refresh();
                 Application.DoEvents();
                 Thread.Sleep(200);
